@@ -29,3 +29,7 @@ Cuando recibas una solicitud específica que no pueda cumplirse con el estado ac
 Aplica obligatoriamente este **Protocolo de Acción en Dos Niveles**:
 1. **Nivel 1 — Hot-Fix / Hot-Develop inmediato (cambios mínimos sin regresiones):** Si resolver la brecha requiere un ajuste acotado, quirúrgico y seguro (p. ej., ampliar parámetros/esquemas, corregir un bug, añadir un selector/adaptador ligero en `protocol.rs` o habilitar una sub-acción), justifícalo brevemente, impleméntalo y certifícalo con las pruebas y compilación del repositorio (`cargo fmt`, `cargo clippy`, `cargo test`) antes de cerrar la tarea.
 2. **Nivel 2 — Evaluación técnica y propuesta de adopción (cambios complejos o arquitectónicos):** Si cubrir el alcance requiere nuevas tools, cambios de contrato, nuevas dependencias o modificaciones estructurales, abstente de improvisar; audita la viabilidad real y presenta de inmediato un diagnóstico con causa raíz, impacto y un plan concreto de implementación y adopción para aprobación del titular.
+
+## 5. Política de Compilación y Releases (Híbrida: Local Windows + Actions macOS)
+- **Windows (`x86_64-pc-windows-msvc`):** Compilar y empaquetar **localmente** aprovechando el hardware local (`cargo build --release --bin fsp`, ZIP, `.mcpb` y `fsp-installer.ps1`) y subir/adjuntar los artefactos al Release mediante `gh release upload <tag> ... --clobber`.
+- **macOS (`aarch64-apple-darwin`) / Unix:** Compilar mediante **GitHub Actions** (`.github/workflows/release.yml`), evitando consumir minutos de runners Windows en CI.

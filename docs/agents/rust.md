@@ -10,3 +10,4 @@
 - **Overrides de lints:** Usar siempre `#[expect(lint, reason = "...")]`.
 - **Reglas `M-DESIGN-FOR-AI`:** Ruta canónica única por ítem (`M-SINGLE-ITEM-PATH`), prohibidos glob re-exports (`pub use foo::*;`) y comentarios de historia editorial.
 - **Directiva de Proactividad y Cero Conformismo:** Regida por [`AGENTS.md`](../../AGENTS.md#4-directiva-de-proactividad-y-cero-conformismo) (Protocolo en Dos Niveles: Nivel 1 Hot-Fix/Hot-Develop inmediato certificado vs. Nivel 2 Evaluación técnica y propuesta de adopción).
+- **Política de Releases:** Híbrida — **Windows (`x86_64`) se compila localmente** y se sube vía `gh release upload`; **macOS (`aarch64-apple-darwin`)** se compila en GitHub Actions (`.github/workflows/release.yml`).
