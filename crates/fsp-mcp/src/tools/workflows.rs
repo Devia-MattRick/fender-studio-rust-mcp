@@ -241,6 +241,21 @@ impl FspMcpServer {
 
         let mut steps_completed: Vec<Value> = Vec::new();
 
+        // Capture existing track names before adding so Studio Pro 8's deferred track creation can be renamed.
+        let before_names: Vec<String> = self
+            .bridge_call(
+                "getTracks",
+                json!({ "events": false }),
+                DEFAULT_BRIDGE_TIMEOUT,
+            )
+            .await
+            .ok()
+            .and_then(|v| v.as_array().cloned())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|t| t.get("name").and_then(Value::as_str).map(ToOwned::to_owned))
+            .collect();
+
         // Step 1: Create track (audio or instrument).
         let (create_op, create_args, create_timeout) = match params.kind {
             SetupTrackKind::Audio => (
@@ -271,6 +286,53 @@ impl FspMcpServer {
                     "error",
                 );
                 return format_fsp_error(&err);
+            }
+        }
+
+        // Step 1b: For audio tracks, Studio Pro 8 creates default names ("Pista N") asynchronously;
+        // poll briefly, rename to `params.name`, and optionally apply hex color.
+        if matches!(params.kind, SetupTrackKind::Audio) {
+            let mut created_name: Option<String> = None;
+            for _ in 0..8 {
+                tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+                if let Ok(Value::Array(after)) = self
+                    .bridge_call(
+                        "getTracks",
+                        json!({ "events": false }),
+                        DEFAULT_BRIDGE_TIMEOUT,
+                    )
+                    .await
+                    && let Some(found) = after
+                        .iter()
+                        .filter_map(|t| t.get("name").and_then(Value::as_str))
+                        .find(|n| !before_names.iter().any(|b| b == n))
+                {
+                    created_name = Some(found.to_owned());
+                    break;
+                }
+            }
+            if let Some(orig) = created_name
+                && orig != params.name
+                && let Ok(res) = self
+                    .bridge_call(
+                        "editTrack",
+                        json!({ "action": "rename", "track": orig, "newName": params.name }),
+                        DEFAULT_BRIDGE_TIMEOUT,
+                    )
+                    .await
+            {
+                steps_completed.push(json!({ "step": "rename", "result": res }));
+            }
+            if let Some(color) = params.color.as_deref()
+                && let Ok(res) = self
+                    .bridge_call(
+                        "editTrack",
+                        json!({ "action": "color", "track": params.name, "color": color }),
+                        DEFAULT_BRIDGE_TIMEOUT,
+                    )
+                    .await
+            {
+                steps_completed.push(json!({ "step": "color", "result": res }));
             }
         }
 

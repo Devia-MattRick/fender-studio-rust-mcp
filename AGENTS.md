@@ -22,3 +22,10 @@ cargo deny check
 - **Nunca modificar `archive/`** — contiene los repositorios de referencia de solo lectura.
 - **Doble canal MCP (SEP-1303):** Errores de negocio/validación/DAW devuelven `Ok(CallToolResult::error(...))`, nunca `Err(McpError)`.
 - **Tests:** Prohibidos tests tautológicos (`M-TAUTOLOGICAL-TESTS`); asertar invariantes reales y rutas de error.
+
+## 4. Directiva de Proactividad y Cero Conformismo
+Cuando recibas una solicitud específica que no pueda cumplirse con el estado actual del repositorio o de las tools disponibles, **nunca debes aceptar pasivamente la limitación como un "no se puede"** sin antes evaluar técnicamente la viabilidad de implementar y adoptar la capacidad faltante para romper ese límite y cumplir el objetivo del usuario (respetando siempre las políticas de seguridad, arquitectura y gobernanza del proyecto).
+
+Aplica obligatoriamente este **Protocolo de Acción en Dos Niveles**:
+1. **Nivel 1 — Hot-Fix / Hot-Develop inmediato (cambios mínimos sin regresiones):** Si resolver la brecha requiere un ajuste acotado, quirúrgico y seguro (p. ej., ampliar parámetros/esquemas, corregir un bug, añadir un selector/adaptador ligero en `protocol.rs` o habilitar una sub-acción), justifícalo brevemente, impleméntalo y certifícalo con las pruebas y compilación del repositorio (`cargo fmt`, `cargo clippy`, `cargo test`) antes de cerrar la tarea.
+2. **Nivel 2 — Evaluación técnica y propuesta de adopción (cambios complejos o arquitectónicos):** Si cubrir el alcance requiere nuevas tools, cambios de contrato, nuevas dependencias o modificaciones estructurales, abstente de improvisar; audita la viabilidad real y presenta de inmediato un diagnóstico con causa raíz, impacto y un plan concreto de implementación y adopción para aprobación del titular.

@@ -24,7 +24,7 @@ pub fn normalize_request(op: &str, args: &Value) -> (String, Value) {
         "getPluginParams" | "pluginParams" => ("pluginParams".to_string(), Value::Object(obj)),
         "getNotes" | "notes" => ("notes".to_string(), Value::Object(obj)),
         "getMarkers" | "markers" => ("markers".to_string(), json!({})),
-        "getTakes" | "takes" => ("takes".to_string(), Value::Object(obj)),
+        "getTakes" | "takes" | "trackTakes" => ("takes".to_string(), Value::Object(obj)),
         "listPlugins" | "plugins" => ("plugins".to_string(), Value::Object(obj)),
         "listMacros" => ("listCommands".to_string(), json!({ "filter": "Macro " })),
         "getEvents" => {
@@ -197,6 +197,135 @@ pub fn normalize_request(op: &str, args: &Value) -> (String, Value) {
             "command".to_string(),
             json!({ "category": "Track", "name": "Add Bus for Selected Channels" }),
         ),
+        "editTrack" => normalize_edit_track(&obj),
+        "setAutomationMode" => {
+            let mut out = Map::new();
+            if let Some(ch) = obj.get("channel").filter(|v| !v.is_null()) {
+                out.insert("channel".to_string(), ch.clone());
+            }
+            if let Some(m) = obj.get("mode").filter(|v| !v.is_null()) {
+                out.insert("mode".to_string(), m.clone());
+            }
+            ("setAutomation".to_string(), Value::Object(out))
+        }
+        "renameMarker" => {
+            let mut task = Map::new();
+            task.insert("op".to_string(), json!("renameMarker"));
+            for k in ["number", "name", "newName"] {
+                if let Some(v) = obj.get(k).filter(|v| !v.is_null()) {
+                    let key = if k == "newName" { "name" } else { k };
+                    task.insert(key.to_string(), v.clone());
+                }
+            }
+            (
+                "trackTask".to_string(),
+                json!({ "ops": [Value::Object(task)] }),
+            )
+        }
+        "editSection" => {
+            let mut task = obj;
+            let action = task
+                .remove("action")
+                .and_then(|v| v.as_str().map(ToOwned::to_owned))
+                .unwrap_or_else(|| "add".to_string());
+            let mapped = match action.as_str() {
+                "add" => "addSection",
+                "select" | "goto" => "selectSection",
+                _ => "editSection",
+            };
+            task.insert("op".to_string(), json!(mapped));
+            (
+                "trackTask".to_string(),
+                json!({ "ops": [Value::Object(task)] }),
+            )
+        }
+        "setTimeSignature" => {
+            let bar = obj.get("bar").and_then(Value::as_u64).unwrap_or(1);
+            let num = obj.get("numerator").and_then(Value::as_u64).unwrap_or(4);
+            let den = obj.get("denominator").and_then(Value::as_u64).unwrap_or(4);
+            (
+                "command".to_string(),
+                json!({
+                    "category": "Edit",
+                    "name": "Insert Time Signature",
+                    "args": ["Bar", bar, "Numerator", num, "Denominator", den]
+                }),
+            )
+        }
+        "recordingSetup" => {
+            let mut out = Map::new();
+            for (src, dst) in [
+                ("click", "click"),
+                ("precount", "precount"),
+                ("preroll", "preroll"),
+                ("precountBars", "precountBars"),
+            ] {
+                if let Some(v) = obj.get(src).filter(|v| !v.is_null()) {
+                    out.insert(dst.to_string(), v.clone());
+                }
+            }
+            ("metronome".to_string(), Value::Object(out))
+        }
+        "bounce" => {
+            let mode = obj
+                .get("mode")
+                .and_then(Value::as_str)
+                .unwrap_or("in_place");
+            let name = if mode == "to_new_track" || mode == "toNewTrack" {
+                "Bounce To New Track"
+            } else {
+                "Bounce Selection"
+            };
+            (
+                "command".to_string(),
+                json!({ "category": "Event", "name": name }),
+            )
+        }
+        "showPerform" => (
+            "command".to_string(),
+            json!({ "category": "Show", "name": "Perform" }),
+        ),
+        "showNext" => (
+            "command".to_string(),
+            json!({ "category": "Show", "name": "Next Setlist Item" }),
+        ),
+        "showPrev" => (
+            "command".to_string(),
+            json!({ "category": "Show", "name": "Previous Setlist Item" }),
+        ),
+        "showSelectSetlist" => {
+            let idx = obj.get("index").and_then(Value::as_u64).unwrap_or(1);
+            (
+                "command".to_string(),
+                json!({ "category": "Show", "name": format!("Select Setlist Item {idx}") }),
+            )
+        }
+        "showSelectPatch" => {
+            let idx = obj.get("index").and_then(Value::as_u64).unwrap_or(1);
+            (
+                "command".to_string(),
+                json!({ "category": "Show", "name": format!("Select Patch {idx}") }),
+            )
+        }
+        "showSelectPlayer" => {
+            let idx = obj.get("index").and_then(Value::as_u64).unwrap_or(1);
+            (
+                "command".to_string(),
+                json!({ "category": "Show", "name": format!("Select Player {idx}") }),
+            )
+        }
+        "showPlaybackMode" => (
+            "command".to_string(),
+            json!({ "category": "Show", "name": "Continue" }),
+        ),
+        "addMidiNotes" | "editMidiNotes" => ("editNotes".to_string(), Value::Object(obj)),
+        "runMacro" => {
+            let name = obj.get("name").and_then(Value::as_str).unwrap_or_default();
+            (
+                "command".to_string(),
+                json!({ "category": "Macros", "name": name }),
+            )
+        }
 
         // ---- Mixer & Plugin ops ----
         "setChannel" => {
@@ -277,6 +406,79 @@ fn format_bar_or_num(v: &Value) -> Value {
         json!(format!("{n}.1.1.0"))
     } else {
         v.clone()
+    }
+}
+
+fn normalize_edit_track(obj: &Map<String, Value>) -> (String, Value) {
+    let action = obj.get("action").and_then(Value::as_str).unwrap_or("");
+    let track = obj.get("track").cloned().unwrap_or(Value::Null);
+    match action {
+        "rename" => (
+            "setChannelLabel".to_string(),
+            json!({
+                "channel": track,
+                "name": obj.get("newName").cloned().unwrap_or(Value::Null),
+            }),
+        ),
+        "color" => {
+            let argb = obj
+                .get("color")
+                .and_then(Value::as_str)
+                .and_then(parse_hex_argb)
+                .unwrap_or(0xFF2A_2AFF_u32);
+            (
+                "setChannelColor".to_string(),
+                json!({ "channel": track, "argb": argb }),
+            )
+        }
+        "remove" => (
+            "command".to_string(),
+            json!({ "category": "Session", "name": "Remove Track" }),
+        ),
+        "route" => (
+            "trackTask".to_string(),
+            json!({
+                "ops": [{
+                    "op": "route",
+                    "track": track,
+                    "to": obj.get("destination").cloned().unwrap_or(Value::Null),
+                }]
+            }),
+        ),
+        "folder" => (
+            "trackTask".to_string(),
+            json!({
+                "ops": [{
+                    "op": "folder",
+                    "track": track,
+                    "folder": obj.get("newName").cloned().unwrap_or(Value::Null),
+                }]
+            }),
+        ),
+        "move" => (
+            "trackTask".to_string(),
+            json!({
+                "ops": [{
+                    "op": "moveTrack",
+                    "track": track,
+                    "before": obj.get("destination").cloned().unwrap_or(Value::Null),
+                }]
+            }),
+        ),
+        _ => ("trackTask".to_string(), Value::Object(obj.clone())),
+    }
+}
+
+fn parse_hex_argb(hex: &str) -> Option<u32> {
+    let clean = hex.trim().strip_prefix('#').unwrap_or(hex.trim());
+    if clean.len() == 6 {
+        u32::from_str_radix(clean, 16)
+            .ok()
+            .map(|rgb| 0xFF00_0000 | rgb)
+    } else if clean.len() == 8 {
+        u32::from_str_radix(clean, 16).ok()
+    } else {
+        None
     }
 }
 
