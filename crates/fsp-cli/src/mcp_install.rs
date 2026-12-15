@@ -34,10 +34,16 @@ pub(crate) fn default_config_path(client: McpClient) -> Result<PathBuf> {
         })?;
 
     let path = match client {
-        McpClient::Antigravity => home
-            .join(".gemini")
-            .join("antigravity")
-            .join("mcp_config.json"),
+        McpClient::Antigravity => {
+            let modern = home.join(".gemini").join("config").join("mcp_config.json");
+            if modern.exists() {
+                modern
+            } else {
+                home.join(".gemini")
+                    .join("antigravity")
+                    .join("mcp_config.json")
+            }
+        }
         McpClient::ClaudeCode => home.join(".claude.json"),
         McpClient::Cursor => home.join(".cursor").join("mcp.json"),
         McpClient::ClaudeDesktop => {
