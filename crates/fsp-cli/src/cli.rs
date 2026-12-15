@@ -424,10 +424,10 @@ pub(crate) enum MixerAction {
         /// Channel name.
         channel: String,
         /// Target fader level in dB.
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         volume_db: Option<f64>,
         /// Target pan (`-1.0` left to `1.0` right).
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         pan: Option<f64>,
         /// Set mute state.
         #[arg(long)]

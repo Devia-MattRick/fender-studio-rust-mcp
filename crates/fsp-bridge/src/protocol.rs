@@ -1,0 +1,292 @@
+//! Canonical protocol adapter translating high-level MCP/CLI op names and argument keys
+//! into the exact dialect expected by `BridgeCore.js` / `BridgeComponent.js` inside
+//! Fender Studio Pro 8.
+
+use serde_json::{Map, Value, json};
+
+/// Normalize `(op, args)` into the exact wire format handled by `BridgeCore.js`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "single flat dispatch table keeps wire-protocol mapping auditable in one place"
+)]
+pub fn normalize_request(op: &str, args: &Value) -> (String, Value) {
+    let obj = args.as_object().cloned().unwrap_or_default();
+
+    match op {
+        // ---- Read ops ----
+        "getSong" | "song" => ("song".to_string(), json!({})),
+        "getTracks" | "tracks" => ("tracks".to_string(), Value::Object(obj)),
+        "getChannels" | "channels" => ("channels".to_string(), Value::Object(obj)),
+        "getMeters" | "meters" => ("meters".to_string(), Value::Object(obj)),
+        "getInserts" | "inserts" => ("inserts".to_string(), Value::Object(obj)),
+        "getSends" | "sends" => ("sends".to_string(), Value::Object(obj)),
+        "getPanner" | "panner" => ("panner".to_string(), Value::Object(obj)),
+        "getPluginParams" | "pluginParams" => ("pluginParams".to_string(), Value::Object(obj)),
+        "getNotes" | "notes" => ("notes".to_string(), Value::Object(obj)),
+        "getMarkers" | "markers" => ("markers".to_string(), json!({})),
+        "getTakes" | "takes" => ("takes".to_string(), Value::Object(obj)),
+        "listPlugins" | "plugins" => ("plugins".to_string(), Value::Object(obj)),
+        "listMacros" => ("listCommands".to_string(), json!({ "filter": "Macro " })),
+        "getEvents" => {
+            let mut task = Map::new();
+            task.insert("op".to_string(), json!("events"));
+            if let Some(track) = obj.get("track").filter(|v| !v.is_null()) {
+                task.insert("track".to_string(), track.clone());
+            }
+            (
+                "trackTask".to_string(),
+                json!({ "ops": [Value::Object(task)] }),
+            )
+        }
+        "getSections" => (
+            "trackTask".to_string(),
+            json!({ "ops": [{ "op": "sections" }] }),
+        ),
+        "getTimeSignatures" => (
+            "trackTask".to_string(),
+            json!({ "ops": [{ "op": "signatures" }] }),
+        ),
+
+        // ---- Command & Session ops ----
+        "runCommand" | "command" => ("command".to_string(), Value::Object(obj)),
+        "saveNewVersion" => ("save".to_string(), json!({ "newVersion": true })),
+
+        // ---- Transport ops ----
+        "play" | "stop" | "togglePlay" | "rewind" | "forward" | "record" => {
+            ("transport".to_string(), json!({ "action": op }))
+        }
+        "rtz" | "returnToZero" => ("transport".to_string(), json!({ "action": "returnToZero" })),
+        "setTempo" => {
+            let tempo = obj.get("bpm").or_else(|| obj.get("tempo")).cloned();
+            let mut out = Map::new();
+            if let Some(t) = tempo.filter(|v| !v.is_null()) {
+                out.insert("tempo".to_string(), t);
+            }
+            ("setTransport".to_string(), Value::Object(out))
+        }
+        "setPosition" => {
+            let mut out = Map::new();
+            if let Some(sec) = obj
+                .get("seconds")
+                .or_else(|| obj.get("positionSeconds"))
+                .filter(|v| !v.is_null())
+            {
+                out.insert("positionSeconds".to_string(), sec.clone());
+            } else if let Some(bar) = obj.get("bar").and_then(Value::as_u64) {
+                let beat = obj.get("beat").and_then(Value::as_u64).unwrap_or(1);
+                out.insert(
+                    "positionBars".to_string(),
+                    json!(format!("{bar}.{beat}.1.0")),
+                );
+            }
+            ("setTransport".to_string(), Value::Object(out))
+        }
+        "setLoop" => {
+            let mut out = Map::new();
+            if let Some(s) = obj
+                .get("start")
+                .or_else(|| obj.get("loopStart"))
+                .or_else(|| obj.get("startBar"))
+                .filter(|v| !v.is_null())
+            {
+                out.insert("start".to_string(), format_bar_or_num(s));
+            }
+            if let Some(e) = obj
+                .get("end")
+                .or_else(|| obj.get("loopEnd"))
+                .or_else(|| obj.get("endBar"))
+                .filter(|v| !v.is_null())
+            {
+                out.insert("end".to_string(), format_bar_or_num(e));
+            }
+            if let Some(en) = obj
+                .get("enable")
+                .or_else(|| obj.get("enabled"))
+                .filter(|v| !v.is_null())
+            {
+                out.insert("enable".to_string(), en.clone());
+            }
+            ("setLoop".to_string(), Value::Object(out))
+        }
+        "setMetronome" | "metronome" => {
+            let mut out = Map::new();
+            if let Some(c) = obj
+                .get("click")
+                .or_else(|| obj.get("enabled"))
+                .filter(|v| !v.is_null())
+            {
+                out.insert("click".to_string(), c.clone());
+            }
+            for k in ["precount", "preroll", "precountBars"] {
+                if let Some(v) = obj.get(k).filter(|v| !v.is_null()) {
+                    out.insert(k.to_string(), v.clone());
+                }
+            }
+            ("metronome".to_string(), Value::Object(out))
+        }
+
+        // ---- Track ops ----
+        "addTrack" => {
+            let mut out = Map::new();
+            let raw_kind = obj
+                .get("type")
+                .or_else(|| obj.get("kind"))
+                .and_then(Value::as_str)
+                .unwrap_or("audioStereo");
+            let mapped = match raw_kind.to_ascii_lowercase().as_str() {
+                "audiomono" | "audio_mono" | "mono" => "audioMono",
+                "audiostereo" | "audio_stereo" | "stereo" | "audio" => "audioStereo",
+                "instrument" | "midi" | "synth" => "instrument",
+                "folder" => "folder",
+                "automation" => "automation",
+                _ => raw_kind,
+            };
+            out.insert("type".to_string(), json!(mapped));
+            ("addTrack".to_string(), Value::Object(out))
+        }
+        "setTrackState" => {
+            let track = obj
+                .get("track")
+                .or_else(|| obj.get("name"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let action = if obj.get("mute").and_then(Value::as_bool).is_some() {
+                "mute"
+            } else if obj.get("solo").and_then(Value::as_bool).is_some() {
+                "solo"
+            } else if obj.get("arm").and_then(Value::as_bool).is_some() {
+                "arm"
+            } else if obj.get("monitor").and_then(Value::as_bool).is_some() {
+                "monitor"
+            } else {
+                obj.get("action").and_then(Value::as_str).unwrap_or("mute")
+            };
+            (
+                "trackState".to_string(),
+                json!({ "track": track, "action": action }),
+            )
+        }
+        "selectTrack" => {
+            let mut out = obj;
+            if !out.contains_key("name")
+                && let Some(track) = out.remove("track")
+            {
+                out.insert("name".to_string(), track);
+            }
+            ("selectTrack".to_string(), Value::Object(out))
+        }
+        "addInstrumentTrack" => {
+            let mut task = Map::new();
+            task.insert("op".to_string(), json!("addInstrumentTrack"));
+            if let Some(inst) = obj.get("instrument").filter(|v| !v.is_null()) {
+                task.insert("instrument".to_string(), inst.clone());
+            }
+            (
+                "trackTask".to_string(),
+                json!({ "ops": [Value::Object(task)] }),
+            )
+        }
+        "addBusVca" => (
+            "command".to_string(),
+            json!({ "category": "Track", "name": "Add Bus for Selected Channels" }),
+        ),
+
+        // ---- Mixer & Plugin ops ----
+        "setChannel" => {
+            if obj.contains_key("field") {
+                return ("setChannel".to_string(), Value::Object(obj));
+            }
+            let channel = obj.get("channel").cloned().unwrap_or(Value::Null);
+            let (field, value) = if let Some(db) = obj
+                .get("levelDb")
+                .or_else(|| obj.get("volumeDb"))
+                .and_then(Value::as_f64)
+            {
+                let linear = 10.0_f64.powf(db / 20.0).clamp(0.0, 3.1623);
+                ("volume", json!(linear))
+            } else if let Some(pan) = obj.get("pan").and_then(Value::as_f64) {
+                let norm = if (-1.0..=1.0).contains(&pan) {
+                    f64::midpoint(pan, 1.0)
+                } else {
+                    pan.clamp(0.0, 1.0)
+                };
+                ("pan", json!(norm))
+            } else if let Some(m) = obj.get("mute").and_then(Value::as_bool) {
+                ("mute", json!(i32::from(m)))
+            } else if let Some(s) = obj.get("solo").and_then(Value::as_bool) {
+                ("solo", json!(i32::from(s)))
+            } else {
+                ("volume", json!(1.0))
+            };
+            (
+                "setChannel".to_string(),
+                json!({ "channel": channel, "field": field, "value": value }),
+            )
+        }
+        "setPanner" => {
+            let mut out = obj;
+            out.insert("set".to_string(), json!(true));
+            ("panner".to_string(), Value::Object(out))
+        }
+        "bypassInsert" => ("setInsertBypass".to_string(), Value::Object(obj)),
+        "addInsert" | "addPlugin" => {
+            let mut out = obj;
+            if !out.contains_key("plugin")
+                && let Some(name) = out.remove("name")
+            {
+                out.insert("plugin".to_string(), name);
+            }
+            ("addPlugin".to_string(), Value::Object(out))
+        }
+        "removeTrack" => (
+            "command".to_string(),
+            json!({ "category": "Session", "name": "Remove Track" }),
+        ),
+        "addFxSend" => {
+            let mut task = obj;
+            task.insert("op".to_string(), json!("addFxSend"));
+            (
+                "trackTask".to_string(),
+                json!({ "ops": [Value::Object(task)] }),
+            )
+        }
+        _ => (op.to_string(), Value::Object(obj)),
+    }
+}
+
+fn format_bar_or_num(v: &Value) -> Value {
+    if let Some(n) = v.as_u64() {
+        json!(format!("{n}.1.1.0"))
+    } else {
+        v.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_core_bridge_ops() {
+        let (op, _) = normalize_request("getSong", &json!({}));
+        assert_eq!(op, "song");
+
+        let (op, args) = normalize_request("setTempo", &json!({ "bpm": 128.0 }));
+        assert_eq!(op, "setTransport");
+        assert_eq!(args["tempo"], json!(128.0));
+
+        let (op, args) = normalize_request("play", &json!({}));
+        assert_eq!(op, "transport");
+        assert_eq!(args["action"], json!("play"));
+
+        let (op, args) = normalize_request("addTrack", &json!({ "kind": "audio_stereo" }));
+        assert_eq!(op, "addTrack");
+        assert_eq!(args["type"], json!("audioStereo"));
+
+        let (op, args) =
+            normalize_request("setChannel", &json!({ "channel": "Main", "levelDb": -6.0 }));
+        assert_eq!(op, "setChannel");
+        assert_eq!(args["field"], json!("volume"));
+        assert!((args["value"].as_f64().unwrap() - 0.50118).abs() < 0.002);
+    }
+}

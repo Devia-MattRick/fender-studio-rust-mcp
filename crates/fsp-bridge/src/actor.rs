@@ -160,9 +160,10 @@ impl BridgeHandle {
                 .with_hint("restart the bridge actor or fsp server")
         })?;
 
+        let (op, args) = crate::protocol::normalize_request(&op.into(), &args);
         let (reply_tx, reply_rx) = oneshot::channel();
         permit.send(ActorCommand::Call {
-            op: op.into(),
+            op,
             args,
             timeout,
             reply: reply_tx,

@@ -3,5 +3,6 @@
 pub mod actor;
 pub mod installer;
 pub mod midi;
+pub mod protocol;
 pub mod settle;
 pub mod types;
