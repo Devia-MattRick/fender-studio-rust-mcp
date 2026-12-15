@@ -225,6 +225,8 @@ pub(crate) enum AudioAnalyzeOp {
     CaptureLive,
     /// Analyze a mono or stereo WAV file (LUFS, True Peak, LRA, stereo width, 6-band FFT, optional A/B delta).
     AnalyzeWav,
+    /// Analyze an MP3 or WAV file for rhythmic onsets, dynamic tempo curve, accents, and density sections.
+    AnalyzeRhythm,
     /// ASIO-safe live track analysis: bounce selection in Studio Pro, run DSP analyzer, and undo bounce.
     AnalyzeTrack,
 }
@@ -235,7 +237,7 @@ pub(crate) enum AudioAnalyzeOp {
 pub(crate) struct AnalyzeAudioParams {
     /// Audio analysis operation to perform.
     pub operation: AudioAnalyzeOp,
-    /// Path to the target WAV file (required for `analyze_wav`).
+    /// Path to the target WAV or MP3 file (required for `analyze_wav` and `analyze_rhythm`).
     pub wav_path: Option<String>,
     /// Optional reference WAV file path for A/B loudness and 6-band spectral comparison.
     pub reference_path: Option<String>,
@@ -245,6 +247,12 @@ pub(crate) struct AnalyzeAudioParams {
     pub track: Option<String>,
     /// Optional output WAV path for `capture_live` (defaults to a file in the data temp directory).
     pub output_path: Option<String>,
+    /// Optional minimum BPM bound for `analyze_rhythm` (default `75.0`).
+    pub min_bpm: Option<f64>,
+    /// Optional maximum BPM bound for `analyze_rhythm` (default `165.0`).
+    pub max_bpm: Option<f64>,
+    /// Optional adaptive onset sensitivity multiplier for `analyze_rhythm` (default `1.35`).
+    pub sensitivity: Option<f64>,
     /// Response format (`concise`, `detailed`, or `toon`).
     pub response_format: Option<ResponseFormat>,
 }
@@ -684,6 +692,39 @@ impl FspMcpServer {
                     Err(join_err) => {
                         validation_error(format!("loopback capture task failed: {join_err}"), None)
                     }
+                }
+            }
+            AudioAnalyzeOp::AnalyzeRhythm => {
+                let Some(path_str) = params.wav_path.as_deref() else {
+                    return validation_error(
+                        "wav_path (MP3 or WAV file path) is required for operation 'analyze_rhythm'",
+                        None,
+                    );
+                };
+                let audio_path = PathBuf::from(path_str);
+                let mut opts = fsp_dsp::rhythm::RhythmOptions::default();
+                if let Some(min_bpm) = params.min_bpm {
+                    opts.min_bpm = min_bpm;
+                }
+                if let Some(max_bpm) = params.max_bpm {
+                    opts.max_bpm = max_bpm;
+                }
+                if let Some(sens) = params.sensitivity {
+                    opts.sensitivity = sens;
+                }
+                match tokio::task::spawn_blocking(move || {
+                    fsp_dsp::rhythm::analyze_rhythm_file(&audio_path, opts)
+                })
+                .await
+                {
+                    Ok(Ok(report)) => {
+                        format_success(&self.state.ccr, &json!(report), params.response_format)
+                    }
+                    Ok(Err(err)) => format_fsp_error(&err),
+                    Err(join_err) => validation_error(
+                        format!("rhythm DSP analysis task failed: {join_err}"),
+                        None,
+                    ),
                 }
             }
             AudioAnalyzeOp::AnalyzeTrack => {

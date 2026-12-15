@@ -125,3 +125,135 @@ pub struct CaptureResult {
     /// True when captured audio is effectively silent (`peak_dbfs <= -140.0`), indicating ASIO bypass.
     pub recommend_bounce: bool,
 }
+
+/// Detected rhythmic onset (transient attack) in an audio recording.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct OnsetEvent {
+    /// Timestamp of the onset in seconds.
+    pub time_secs: f64,
+    /// Normalized onset flux strength (`0.0..=1.0`).
+    pub strength: f64,
+    /// True when this onset stands out dynamically as a strong accent.
+    pub is_accent: bool,
+}
+
+/// Local BPM estimate at a given timestamp for free-tempo recordings.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TempoPoint {
+    /// Start timestamp of the estimation window in seconds.
+    pub time_secs: f64,
+    /// Estimated local tempo in BPM.
+    pub bpm: f64,
+}
+
+/// Macro-level rhythmic density and energy block.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RhythmSection {
+    /// Block start time in seconds.
+    pub start_secs: f64,
+    /// Block end time in seconds.
+    pub end_secs: f64,
+    /// Number of detected onsets within the block.
+    pub onset_count: usize,
+    /// Onset density in events per second.
+    pub onset_density_hz: f64,
+    /// Block RMS level in dBFS.
+    pub rms_dbfs: f64,
+}
+
+/// Complete rhythmic DSP analysis report for an `.mp3` or `.wav` recording.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RhythmAnalysis {
+    /// Source audio path.
+    pub path: String,
+    /// Sample rate in Hz.
+    pub sample_rate: u32,
+    /// Duration in seconds.
+    pub duration_secs: f64,
+    /// Global estimated tempo in BPM.
+    pub global_bpm: f64,
+    /// Total detected onset count.
+    pub onset_count: usize,
+    /// Sliding-window dynamic tempo curve.
+    pub tempo_points: Vec<TempoPoint>,
+    /// Detected onset timestamps and strengths.
+    pub onsets: Vec<OnsetEvent>,
+    /// 4-second macro density and RMS sections.
+    pub sections: Vec<RhythmSection>,
+}
+
+/// Tempo change event in beats for SMF Type 1 export.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MidiTempoEvent {
+    /// Position in quarter-note beats (`0.0` = start).
+    pub beat: f64,
+    /// Tempo in BPM (`10.0..=400.0`).
+    pub bpm: f64,
+}
+
+/// Time signature change event in beats for SMF Type 1 export.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MidiTimeSignatureEvent {
+    /// Position in quarter-note beats (`0.0` = start).
+    pub beat: f64,
+    /// Numerator (e.g. `4`, `7`).
+    pub numerator: u8,
+    /// Denominator power-of-two (e.g. `4`, `8`).
+    pub denominator: u8,
+}
+
+/// Single MIDI note specification for SMF export.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MidiNoteSpec {
+    /// Explicit MIDI pitch (`0..=127`). Overrides `piece` when set.
+    #[serde(default)]
+    pub pitch: Option<u8>,
+    /// Symbolic EZdrummer 3 drum piece name (e.g. `"kick"`, `"snare_rimshot"`, `"china"`).
+    #[serde(default)]
+    pub piece: Option<String>,
+    /// Note start position in quarter-note beats.
+    pub start_beat: f64,
+    /// Note duration in quarter-note beats.
+    pub duration_beats: f64,
+    /// Note velocity (`1..=127`).
+    pub velocity: u8,
+}
+
+/// Complete specification for exporting a Standard MIDI File (SMF Type 1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MidiExportSpec {
+    /// Optional track name (default `"EZdrummer 3 Drums"`).
+    #[serde(default)]
+    pub track_name: Option<String>,
+    /// Pulses per quarter note (default `480`).
+    #[serde(default)]
+    pub ppqn: Option<u16>,
+    /// Zero-indexed MIDI channel (`0..=15`, default `9` = Channel 10 Drums).
+    #[serde(default)]
+    pub channel: Option<u8>,
+    /// Tempo map events (defaults to 120 BPM at beat 0).
+    #[serde(default)]
+    pub tempo_map: Vec<MidiTempoEvent>,
+    /// Time signature events (defaults to 4/4 at beat 0).
+    #[serde(default)]
+    pub time_signatures: Vec<MidiTimeSignatureEvent>,
+    /// Notes to encode into Track 1.
+    pub notes: Vec<MidiNoteSpec>,
+}
+
+/// Result metadata returned after writing an SMF Type 1 `.mid` file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MidiExportReport {
+    /// Written `.mid` file path.
+    pub output_path: String,
+    /// Total bytes written.
+    pub bytes_written: usize,
+    /// Ticks per quarter note.
+    pub ppqn: u16,
+    /// Number of notes encoded.
+    pub note_count: usize,
+    /// Number of tempo events encoded.
+    pub tempo_event_count: usize,
+    /// Number of time signature events encoded.
+    pub time_signature_count: usize,
+}

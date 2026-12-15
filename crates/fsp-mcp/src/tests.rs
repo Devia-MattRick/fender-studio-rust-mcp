@@ -321,6 +321,9 @@ async fn offline_analyze_audio_capabilities_and_missing_wav_error() {
             duration_seconds: None,
             track: None,
             output_path: None,
+            min_bpm: None,
+            max_bpm: None,
+            sensitivity: None,
             response_format: Some(ResponseFormat::Concise),
         }))
         .await;
@@ -337,6 +340,9 @@ async fn offline_analyze_audio_capabilities_and_missing_wav_error() {
             duration_seconds: None,
             track: None,
             output_path: None,
+            min_bpm: None,
+            max_bpm: None,
+            sensitivity: None,
             response_format: None,
         }))
         .await;

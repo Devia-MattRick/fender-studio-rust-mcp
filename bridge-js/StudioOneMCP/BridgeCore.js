@@ -487,9 +487,16 @@ class Bridge {
         this.mailbox.write("edit-result.json", { id: null });
         this.mailbox.write("edit-request.json", parts ? { id: id, ops: ops, parts: parts } : { id: id, ops: ops });
         const r = this.withTrack(track, () => {
+            try { this.command({ category: "Navigation", name: "Focus Arrangement" }); } catch (_) {}
             const sel = this.command({ category: "Edit", name: "Select All on Tracks" });
             if (isFail(sel)) return sel;
-            const done = this.run("Musical Functions", "MCP Edit");
+            let done = this.run("Musical Functions", "MCP Edit");
+            if (isFail(done)) {
+                // Fallback: open Editor (Piano Roll), select all notes, and retry MCP Edit.
+                try { this.command({ category: "View", name: "Editor" }); } catch (_) {}
+                try { this.command({ category: "Edit", name: "Select All" }); } catch (_) {}
+                done = this.run("Musical Functions", "MCP Edit");
+            }
             this.command({ category: "Edit", name: "Deselect All" });
             return done;
         });

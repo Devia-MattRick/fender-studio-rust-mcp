@@ -6,7 +6,7 @@
 [![MCP Protocol](https://img.shields.io/badge/MCP-2026--07--28%20%2B%202025--11--25-blue)](https://modelcontextprotocol.io/)
 [![rmcp](https://img.shields.io/badge/rmcp-3.14.0-informational)](https://crates.io/crates/rmcp)
 [![Safety](https://img.shields.io/badge/unsafe__code-forbid-brightgreen)](#estándares-y-metodologías-únicas-en-el-mercado)
-[![Tests](https://img.shields.io/badge/tests-68%2F68%20passing-brightgreen)](#verificación-y-calidad)
+[![Tests](https://img.shields.io/badge/tests-75%2F75%20passing-brightgreen)](#verificación-y-calidad)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#licencia)
 
 ---
@@ -15,7 +15,7 @@
 
 Mientras las integraciones convencionales para DAWs dependen de cadenas pesadas de Node.js + entornos virtuales de Python, exponen 60–80 herramientas planas que saturan el contexto del LLM y carecen de garantías de seguridad o auditoría, **`fsp-rs`** fue diseñado desde cero en **Rust Edition 2024** como **un único binario nativo (`fsp.exe`, 12.78 MB)** con **cero dependencias externas en ejecución**:
 
-- **Velocidad y eficiencia nativas:** Arranque en frío `< 15 ms`, consumo `< 20 MB` RSS (`MiMalloc` + LTO), **DSP 100 % Rust en proceso** (`ebur128` + `rustfft` + `hound` + `wasapi`, sin Python ni `ffmpeg`).
+- **Velocidad y eficiencia nativas:** Arranque en frío `< 15 ms`, consumo `< 20 MB` RSS (`MiMalloc` + LTO), **DSP 100 % Rust en proceso** (`ebur128` + `rustfft` + `hound` + `symphonia` + `wasapi`, sin Python ni `ffmpeg`).
 - **Zero-Driver en Windows (Studio Pro 8):** Opera en vivo mediante `<Timer interval="200">` nativo en SpiderMonkey **sin instalar `loopMIDI`** (con `midir` Note 119 como acelerador opcional `< 15 ms`), y detecta perfiles multi-idioma (`Plugins-es.settings`, `Plugins-en.settings`, `DataStore.db`).
 - **Certificado 20/20 en vivo:** Las **20 herramientas MCP** han sido probadas empíricamente contra una instalación real de **Fender Studio Pro `8.2.2.115879`**.
 
@@ -47,8 +47,8 @@ flowchart TB
     MCP --> CORE["fsp-core (TOON v1.1 | CCR Dual | MRTR HMAC | 2PC cap-std | HashChain)"]
     CLI --> CORE
     CORE --> P1["Plano 1: fsp-bridge + bridge-js/\nSpiderMonkey (<Timer 200ms>) + .package (MCP Edit / MCP Track Edit)"]
-    CORE --> P2["Plano 2: fsp-song\nZIP Preserve + XML Splice + UBJSON Byte-Spans (MIDI CC, Presets, Diff)"]
-    CORE --> P3["Plano 3: fsp-dsp (100% Rust)\nebur128 (LUFS/TruePeak) + rustfft (6 bandas) + WASAPI Loopback"]
+    CORE --> P2["Plano 2: fsp-song\nZIP Preserve + XML Splice + UBJSON (.musicx MIDI Notes/CC, Presets, Diff)"]
+    CORE --> P3["Plano 3: fsp-dsp (100% Rust)\nebur128 + rustfft + symphonia (MP3/WAV Rhythm DSP) + SMF Tipo 1 (EZdrummer 3) + WASAPI"]
     CORE -.-> P4["Plano 4: fsp-probe-vst3\nNúcleo lock-free de 3 hilos + servidor TCP 127.0.0.1:47819"]
 ```
 
@@ -58,8 +58,8 @@ flowchart TB
 
 | Categoría | Herramientas | Alcance Principal |
 |---|---|---|
-| **Lectura Pura (5)** | `inspect_session`, `inspect_mixer`, `inspect_midi_arrangement`, `inspect_song_file`, `analyze_audio` | Estado vivo, sesión, pistas, canales, medidores, inserts, sends, panner, marcadores, secciones, `.song` offline (parámetros internos de plugins y presets), captura WASAPI y análisis DSP EBU R128 + FFT 6 bandas. |
-| **Mutación y Control (13)** | `control_transport`, `manage_session`, `mutate_tracks`, `mutate_mixer`, `mutate_plugins`, `mutate_events`, `mutate_midi_notes`, `mutate_midi_cc`, `mutate_automation`, `mutate_arrangement`, `control_recording`, `control_show_page`, `edit_song_file` | Transporte, tempo, loop, metrónomo, guardado/undo, pistas/buses/renombrado/color/borrado (MRTR), volumen dB exacto y pan con polaridad calibrada Studio Pro 8, inserción deshacible de plugins (`DeviceEditFunctions.insertDevice`), bypass, automatización, marcadores, curvas MIDI CC/Pitch Bend en UBJSON Copy-on-Write y edición offline `.song` 2PC. |
+| **Lectura Pura (5)** | `inspect_session`, `inspect_mixer`, `inspect_midi_arrangement`, `inspect_song_file`, `analyze_audio` | Estado vivo, sesión, pistas, canales, medidores, inserts, sends, panner, marcadores, secciones, `.song` offline (parámetros internos de plugins y presets), captura WASAPI, análisis DSP EBU R128 + FFT 6 bandas y **análisis rítmico DSP MP3/WAV** (`analyze_rhythm`: *onsets*, curva BPM, acentos y secciones). |
+| **Mutación y Control (13)** | `control_transport`, `manage_session`, `mutate_tracks`, `mutate_mixer`, `mutate_plugins`, `mutate_events`, `mutate_midi_notes`, `mutate_midi_cc`, `mutate_automation`, `mutate_arrangement`, `control_recording`, `control_show_page`, `edit_song_file` | Transporte, tempo, loop, metrónomo, guardado/undo, pistas/buses/renombrado/color/borrado (MRTR), volumen dB exacto y pan con polaridad calibrada Studio Pro 8, inserción deshacible de plugins (`DeviceEditFunctions.insertDevice`), bypass, automatización, marcadores, **exportación SMF Tipo 1 (`.mid` EZdrummer 3) y reemplazo/creación de eventos MIDI en Plano 2 (`.musicx` UBJSON + `Song/song.xml` 2PC CoW)**, curvas MIDI CC/Pitch Bend y edición offline `.song` 2PC. |
 | **Workflows Compuestos (2)** | `workflow_track_setup`, `workflow_mix_assistant` | Creación completa de pista (añadir + renombrar + color + cadena de plugins + volumen en 1 llamada) y diagnóstico de mezcla contra perfiles objetivo (`streaming`, `club_master`, `broadcast`, `mix_bus_headroom`) o referencia A/B. |
 
 ---

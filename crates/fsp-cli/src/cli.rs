@@ -323,6 +323,20 @@ pub(crate) enum AudioAction {
         #[arg(long)]
         reference: Option<PathBuf>,
     },
+    /// Analyze an MP3 or WAV file for rhythmic onsets, dynamic tempo curve, accents, and density sections.
+    Rhythm {
+        /// Path to the MP3 or WAV file.
+        path: PathBuf,
+        /// Minimum plausible BPM (default 75.0).
+        #[arg(long, default_value_t = 75.0)]
+        min_bpm: f64,
+        /// Maximum plausible BPM (default 165.0).
+        #[arg(long, default_value_t = 165.0)]
+        max_bpm: f64,
+        /// Adaptive onset peak sensitivity multiplier (default 1.35).
+        #[arg(long, default_value_t = 1.35)]
+        sensitivity: f64,
+    },
 }
 
 /// Subcommands under `fsp transport`.
@@ -486,6 +500,14 @@ pub(crate) enum MidiAction {
         start_beats: f64,
         /// Duration in quarter-note beats.
         length_beats: f64,
+    },
+    /// Export a Standard MIDI File (SMF Type 1 `.mid`) from a JSON specification file.
+    Export {
+        /// Path to a JSON file matching `MidiExportSpec`.
+        spec: PathBuf,
+        /// Output `.mid` file path.
+        #[arg(long)]
+        out: PathBuf,
     },
 }
 

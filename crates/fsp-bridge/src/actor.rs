@@ -393,7 +393,27 @@ async fn stage_request(mailbox_dir: &Path, op: &str, args: Value) -> Result<Stri
             )
         })?;
 
-    if let Err(err) = fs::rename(&tmp_path, &req_path).await {
+    let mut last_err = None;
+    for delay_ms in [0_u64, 15, 30, 60, 120] {
+        if delay_ms > 0 {
+            sleep(Duration::from_millis(delay_ms)).await;
+        }
+        match fs::rename(&tmp_path, &req_path).await {
+            Ok(()) => {
+                last_err = None;
+                break;
+            }
+            Err(err) => {
+                let retryable = err.kind() == std::io::ErrorKind::PermissionDenied
+                    || matches!(err.raw_os_error(), Some(5 | 32));
+                last_err = Some(err);
+                if !retryable {
+                    break;
+                }
+            }
+        }
+    }
+    if let Some(err) = last_err {
         let _ = fs::remove_file(&tmp_path).await;
         return Err(FspError::io(
             format!(

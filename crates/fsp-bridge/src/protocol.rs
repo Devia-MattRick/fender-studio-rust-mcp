@@ -318,7 +318,7 @@ pub fn normalize_request(op: &str, args: &Value) -> (String, Value) {
             "command".to_string(),
             json!({ "category": "Show", "name": "Continue" }),
         ),
-        "addMidiNotes" | "editMidiNotes" => ("editNotes".to_string(), Value::Object(obj)),
+        "addMidiNotes" | "editMidiNotes" | "replaceMidiNotes" => normalize_edit_notes(op, &obj),
         "runMacro" => {
             let name = obj.get("name").and_then(Value::as_str).unwrap_or_default();
             (
@@ -482,9 +482,132 @@ fn parse_hex_argb(hex: &str) -> Option<u32> {
     }
 }
 
+fn normalize_edit_notes(op: &str, obj: &Map<String, Value>) -> (String, Value) {
+    if obj.contains_key("ops") {
+        return ("editNotes".to_string(), Value::Object(obj.clone()));
+    }
+
+    let mut out = Map::new();
+    if let Some(track) = obj.get("track").filter(|v| !v.is_null()) {
+        out.insert("track".to_string(), track.clone());
+    }
+
+    let map_notes = |raw: &Value| -> Vec<Value> {
+        raw.as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|n| {
+                        let pitch = n.get("pitch")?.as_u64()?;
+                        let beat = n
+                            .get("beat")
+                            .or_else(|| n.get("start_beat"))
+                            .and_then(Value::as_f64)?;
+                        let length = n
+                            .get("length")
+                            .or_else(|| n.get("length_beats"))
+                            .or_else(|| n.get("duration_beats"))
+                            .and_then(Value::as_f64)?;
+                        let velocity = n.get("velocity").and_then(Value::as_u64).unwrap_or(100);
+                        Some(json!({
+                            "pitch": pitch,
+                            "beat": beat,
+                            "length": length,
+                            "velocity": velocity,
+                        }))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+
+    let build_filter = || -> Value {
+        let mut filter = Map::new();
+        if let Some(from) = obj.get("startBeat").filter(|v| !v.is_null()) {
+            filter.insert("from".to_string(), from.clone());
+        }
+        if let Some(to) = obj.get("endBeat").filter(|v| !v.is_null()) {
+            filter.insert("to".to_string(), to.clone());
+        }
+        if filter.is_empty() {
+            filter.insert("from".to_string(), json!(0.0));
+            filter.insert("to".to_string(), json!(100_000.0));
+        }
+        Value::Object(filter)
+    };
+
+    let mut ops = Vec::new();
+    match op {
+        "addMidiNotes" => {
+            let notes = obj.get("notes").map_or_else(Vec::new, map_notes);
+            ops.push(json!({ "op": "add", "notes": notes }));
+        }
+        "replaceMidiNotes" => {
+            ops.push(json!({ "op": "delete", "filter": build_filter() }));
+            let notes = obj.get("notes").map_or_else(Vec::new, map_notes);
+            ops.push(json!({ "op": "add", "notes": notes }));
+        }
+        _ => {
+            let action = obj
+                .get("action")
+                .and_then(Value::as_str)
+                .unwrap_or("delete");
+            let mut item = Map::new();
+            item.insert("op".to_string(), json!(action));
+            item.insert("filter".to_string(), build_filter());
+            if let Some(s) = obj.get("semitones").filter(|v| !v.is_null()) {
+                item.insert("semitones".to_string(), s.clone());
+            }
+            if let Some(v) = obj.get("velocity").filter(|v| !v.is_null()) {
+                item.insert("set".to_string(), v.clone());
+            }
+            if let Some(d) = obj.get("deltaBeats").filter(|v| !v.is_null()) {
+                item.insert("delta".to_string(), d.clone());
+            }
+            if let Some(g) = obj.get("gridBeats").filter(|v| !v.is_null()) {
+                item.insert("grid".to_string(), g.clone());
+            }
+            if let Some(a) = obj.get("amount").filter(|v| !v.is_null()) {
+                item.insert("amount".to_string(), a.clone());
+            }
+            ops.push(Value::Object(item));
+        }
+    }
+
+    out.insert("ops".to_string(), Value::Array(ops));
+    ("editNotes".to_string(), Value::Object(out))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalizes_edit_notes_and_replace_midi() {
+        let (op, args) = normalize_request(
+            "editMidiNotes",
+            &json!({ "track": "EZdrummer 3", "action": "delete", "startBeat": 0.0, "endBeat": 200.0 }),
+        );
+        assert_eq!(op, "editNotes");
+        assert_eq!(args["ops"][0]["op"], json!("delete"));
+        assert_eq!(args["ops"][0]["filter"]["from"], json!(0.0));
+        assert_eq!(args["ops"][0]["filter"]["to"], json!(200.0));
+
+        let (op, args) = normalize_request(
+            "replaceMidiNotes",
+            &json!({
+                "track": "EZdrummer 3",
+                "startBeat": 0.0,
+                "endBeat": 200.0,
+                "notes": [{ "pitch": 36, "velocity": 120, "start_beat": 0.0, "length_beats": 0.25 }]
+            }),
+        );
+        assert_eq!(op, "editNotes");
+        assert_eq!(args["ops"][0]["op"], json!("delete"));
+        assert_eq!(args["ops"][1]["op"], json!("add"));
+        assert_eq!(args["ops"][1]["notes"][0]["pitch"], json!(36));
+        assert_eq!(args["ops"][1]["notes"][0]["beat"], json!(0.0));
+        assert_eq!(args["ops"][1]["notes"][0]["length"], json!(0.25));
+    }
 
     #[test]
     fn normalizes_core_bridge_ops() {

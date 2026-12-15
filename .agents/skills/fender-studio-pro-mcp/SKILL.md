@@ -15,8 +15,8 @@ description: Guía operativa SSOT del ecosistema `fsp-rs` (`fsp.exe`) para contr
 | Plano | Crate | Qué cubre hoy |
 |---|---|---|
 | **Plano 1 — Vivo Bidireccional** | `fsp-bridge` + `bridge-js/` | Transporte, tempo, loop, metrónomo, ~1.447 comandos nativos, pistas (crear, renombrar, colorear, mutear, solear, armar, duplicar, borrar), mezclador (dB exacto, pan polaridad Studio Pro 8 `-1=L100 .. +1=R100`, panner), plugins nativos y VST3 (inserción deshacible vía `MCP Track Edit`, bypass, parámetros nativos), automatización, marcadores, arreglos, grabación/bounce, Show Page. |
-| **Plano 2 — Offline `.song` (2PC CoW)** | `fsp-song` | Lectura completa de `.song` (ZIP + XML + UBJSON), `song_diff`, `History/`, presets `.dsppreset`/VST3 con validación `classID`, parcheo quirúrgico XML (`audiomixer.xml`), escritura de curvas **MIDI CC y Pitch Bend** (`Control/0..128`) en UBJSON `.musicx` con generadores (`ramp`, `vibrato`, `scoop`, `fall`), siempre en copia nueva sin sobrescribir origen. |
-| **Plano 3 — Percepción Auditiva DSP** | `fsp-dsp` | 100 % Rust (`ebur128` + `rustfft` + `hound` + `wasapi`): captura WASAPI loopback, LUFS (integrated/short-term/momentary), LRA, True Peak 4×, clipping, 6 bandas FFT, correlación estéreo, ancho, mono en graves (< 120 Hz), comparación A/B y `analyze_track` ASIO-safe. |
+| **Plano 2 — Offline `.song` (2PC CoW)** | `fsp-song` | Lectura completa de `.song` (ZIP + XML + UBJSON), `song_diff`, `History/`, presets `.dsppreset`/VST3 con validación `classID`, parcheo quirúrgico XML (`audiomixer.xml`, `song.xml`, `mediapool.xml`), escritura de **notas y eventos MIDI** (incluso creación desde cero en pistas vacías con `<List x:id="Events"><MusicPart timeFormat="2" .../></List>` + `<Url x:id="dataPath" url="media:///..."/>`) y curvas **MIDI CC / Pitch Bend** (`Control/0..128`) en UBJSON `.musicx`, siempre en copia nueva o con respaldo `.bak`. |
+| **Plano 3 — Percepción Auditiva DSP y SMF** | `fsp-dsp` | 100 % Rust (`ebur128` + `rustfft` + `hound` + `symphonia` + `wasapi`): captura WASAPI loopback, LUFS, LRA, True Peak 4×, 6 bandas FFT, correlación estéreo, `analyze_track` ASIO-safe, **análisis rítmico DSP sobre MP3/WAV** (*onsets*, acentos, curva BPM, secciones) y **lector/escritor SMF Tipo 1 (`.mid`)** con Drum Map **EZdrummer 3**. |
 | **Plano 4 — Sonda Lock-Free (Núcleo)** | `fsp-probe-vst3` | Procesador de audio lock-free de 3 hilos (`#![forbid(unsafe_code)]`, cero asignaciones en hilo de audio) + servidor TCP local `127.0.0.1:47819` listo para futuro empaquetado `.vst3`. |
 
 > Para los **6 límites duros del DAW (`LD-01`..`LD-06`)** y el **backlog de ampliaciones (`BK-01`..`BK-04`)**, consultar [`docs/LIMITACIONES_Y_BACKLOG.md`](../../../docs/LIMITACIONES_Y_BACKLOG.md).
@@ -30,7 +30,7 @@ description: Guía operativa SSOT del ecosistema `fsp-rs` (`fsp.exe`) para contr
 2. **`inspect_mixer`**: `channels`, `meters`, `inserts`, `note_fx`, `sends`, `panner`, `plugin_params`, `instrument_params`, `list_snapshots`.
 3. **`inspect_midi_arrangement`**: `notes`, `events`, `fades`, `takes`, `markers`, `sections`, `chords`, `tempo_map`, `time_signatures`, `midi_cc`.
 4. **`inspect_song_file`**: `list_songs`, `read_song`, `history`, `diff`, `mixer`, `instruments`, `presets`, `score` *(sin abrir el DAW)*.
-5. **`analyze_audio`**: `capabilities`, `capture_live` (`duration_seconds`), `analyze_wav`, `analyze_track` *(ASIO-safe)*.
+5. **`analyze_audio`**: `capabilities`, `capture_live` (`duration_seconds`), `analyze_wav`, `analyze_rhythm` *(MP3/WAV: onsets, curva BPM, acentos, secciones)*, `analyze_track` *(ASIO-safe)*.
 
 ### B. Mutación y Control (`readOnlyHint: false`) — 13 Tools
 6. **`control_transport`**: `play`, `stop`, `toggle_play`, `rewind`, `forward`, `rtz`, `set_tempo`, `tempo_edit`, `set_position`, `set_loop`, `time_signature`, `metronome`.
@@ -39,7 +39,7 @@ description: Guía operativa SSOT del ecosistema `fsp-rs` (`fsp.exe`) para contr
 9. **`mutate_mixer`**: `set_channel` (`level_db`, `pan` `-1..1`, `mute`, `solo`), `set_panner`, `set_send`, `add_fx_send`, `route_existing_bus`, `set_io`, `snapshot_save`, `snapshot_restore`.
 10. **`mutate_plugins`**: `add_insert` *(vía `MCP Track Edit` deshacible)*, `bypass_insert`, `add_note_fx`, `remove_note_fx`, `set_param`, `set_instrument_param`, `load_sounds`, `snapshot_save`, `snapshot_restore`.
 11. **`mutate_events`** *(MRTR en `delete`)*: `select`, `create_part`, `edit`, `time_edit`.
-12. **`mutate_midi_notes`**: `add`, `edit`.
+12. **`mutate_midi_notes`**: `add`, `edit`, `export_midi` *(SMF Tipo 1 `.mid` con Tempo Map y Drum Map EZdrummer 3)*, `replace_midi` *(en vivo vía `ops: [delete, add]` o enrutado a Plano 2 `.musicx` UBJSON + creación de `<MusicPart>` en pistas vacías cuando se pasa `song_path` + `output_path` + `start_bar`)*.
 13. **`mutate_midi_cc`**: `write_points`, `apply_shape` (`ramp_linear`/`exp`/`log`/`scurve`), `clear` *(enrutado a Plano 2 UBJSON `.musicx` Copy-on-Write cuando se pasa `song_path` + `output_path`, o preview si se omiten)*.
 14. **`mutate_automation`** *(MRTR en `write_live`)*: `set_mode` (`off`/`read`/`touch`/`latch`/`write`), `write_live`, `write_envelope_offline`.
 15. **`mutate_arrangement`** *(MRTR en borrados)*: `add_marker`, `rename_marker`, `delete_marker`, `section_edit`, `chord_edit`, `set_key`.

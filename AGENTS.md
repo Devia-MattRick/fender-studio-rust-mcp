@@ -1,7 +1,7 @@
 # AGENTS.md — Instrucciones Operativas para Agentes de Código (`fsp-rs`)
 
 ## 1. Regla Obligatoria Anti-Alucinación (`rmcp 3.14.0` y Crates Recientes)
-Antes de escribir o modificar cualquier código que use `rmcp`, `schemars`, `clap`, `wasapi`, `cap-std` o `zip`:
+Antes de escribir o modificar cualquier código que use `rmcp`, `schemars`, `clap`, `wasapi`, `cap-std`, `symphonia` o `zip`:
 1. Verificar la versión exacta resuelta en `Cargo.lock`.
 2. Inspeccionar las firmas reales en `~/.cargo/registry/src/` (en Windows: `%USERPROFILE%\.cargo\registry\src\`) o ejecutar `cargo doc --no-deps` para el crate en cuestión.
 3. **Prohibido** usar APIs legadas de `rmcp 0.x/1.x` (`RawContent`, `Annotated`, `stateful_mode`). Usar `rmcp >= 3.14.0` (`ContentBlock`, `CallToolResponse`, `legacy_session_mode`, `Parameters<T>`, `Json<T>`).

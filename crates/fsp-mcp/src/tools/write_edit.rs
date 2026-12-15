@@ -114,6 +114,10 @@ pub(crate) enum MidiNotesOp {
     Add,
     /// Edit existing notes (`transpose`, `velocity`, `move`, `length`, `quantize`, `humanize`, `legato`, `fixed_length`, `scale`, `delete`).
     Edit,
+    /// Export a Standard MIDI File (SMF Type 1 `.mid`) with dynamic Tempo Map, Time Signatures, and EZdrummer 3 drum mapping.
+    ExportMidi,
+    /// Atomically replace all MIDI notes in the target track's active part from a `.mid` file (`midi_path`) or explicit `notes` (single Ctrl+Z undo).
+    ReplaceMidi,
 }
 
 /// Sub-action for `mutate_midi_notes(edit)`.
@@ -142,12 +146,38 @@ pub(crate) enum MidiNoteEditAction {
     Delete,
 }
 
-/// Single MIDI note specification for `mutate_midi_notes(add)`.
+/// Tempo event for `mutate_midi_notes(export_midi)`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MidiTempoInput {
+    /// Position in quarter-note beats.
+    pub beat: f64,
+    /// Tempo in BPM (`10.0..=400.0`).
+    pub bpm: f64,
+}
+
+/// Time signature event for `mutate_midi_notes(export_midi)`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MidiTimeSigInput {
+    /// Position in quarter-note beats.
+    pub beat: f64,
+    /// Numerator (e.g. `4`, `7`).
+    pub numerator: u8,
+    /// Denominator power-of-two (e.g. `4`, `8`).
+    pub denominator: u8,
+}
+
+/// Single MIDI note specification for `mutate_midi_notes(add | export_midi)`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MidiNoteInput {
-    /// MIDI note pitch (`0..=127`, where `60` is Middle C).
-    pub pitch: u8,
+    /// MIDI note pitch (`0..=127`, where `60` is Middle C). Optional when `piece` is provided.
+    #[serde(default)]
+    pub pitch: Option<u8>,
+    /// Optional EZdrummer 3 drum piece name (e.g. `"kick"`, `"snare_rimshot"`, `"china"`).
+    #[serde(default)]
+    pub piece: Option<String>,
     /// MIDI velocity (`1..=127`).
     pub velocity: u8,
     /// Note start position in quarter-note beats.
@@ -160,11 +190,11 @@ pub(crate) struct MidiNoteInput {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MutateMidiNotesParams {
-    /// MIDI note mutation operation (`add` or `edit`).
+    /// MIDI note mutation operation (`add`, `edit`, or `export_midi`).
     pub operation: MidiNotesOp,
-    /// Target instrument track name.
+    /// Target instrument track name (or MIDI track name for `export_midi`).
     pub track: String,
-    /// Notes to insert when `operation` is `add`.
+    /// Notes to insert when `operation` is `add` or `export_midi`.
     pub notes: Option<Vec<MidiNoteInput>>,
     /// Edit action when `operation` is `edit`.
     pub action: Option<MidiNoteEditAction>,
@@ -182,6 +212,30 @@ pub(crate) struct MutateMidiNotesParams {
     pub grid_beats: Option<f64>,
     /// Normalized strength (`0.0..=1.0`) for `quantize` or `humanize`.
     pub amount: Option<f64>,
+    /// Output `.mid` file path (required for `export_midi`).
+    pub output_path: Option<String>,
+    /// Pulses per quarter note for `export_midi` (default `480`).
+    pub ppqn: Option<u16>,
+    /// Zero-indexed MIDI channel for `export_midi` (`0..=15`, default `9` = Channel 10 Drums).
+    pub channel: Option<u8>,
+    /// Dynamic tempo map events for `export_midi`.
+    pub tempo_map: Option<Vec<MidiTempoInput>>,
+    /// Time signature change events for `export_midi`.
+    pub time_signatures: Option<Vec<MidiTimeSigInput>>,
+    /// Source `.mid` file path for `replace_midi`.
+    pub midi_path: Option<String>,
+    /// Optional beat offset added to all notes during `replace_midi` (default `0.0`).
+    pub offset_beats: Option<f64>,
+    /// Optional 1-based start bar for `replace_midi` (e.g. `4` for bar 4.1.1; sets `offset_beats` if omitted).
+    pub start_bar: Option<u32>,
+    /// Optional 1-based end bar for `replace_midi` delete range.
+    pub end_bar: Option<u32>,
+    /// Optional `.song` path to route `replace_midi` through Plane 2 offline UBJSON `.musicx` editing (2PC CoW, no UI focus required).
+    pub song_path: Option<String>,
+    /// Optional explicit `Performances/*.musicx` entry inside `song_path` (auto-detected if omitted).
+    pub musicx_entry: Option<String>,
+    /// When `song_path == output_path`, create a `.bak` backup before overwriting (default `false`).
+    pub overwrite_with_backup: Option<bool>,
     /// Response format (`concise`, `detailed`, or `toon`).
     pub response_format: Option<ResponseFormat>,
 }
@@ -625,12 +679,19 @@ impl FspMcpServer {
     ) -> CallToolResult {
         if let Some(notes) = &params.notes {
             for note in notes {
-                if note.pitch > 127 || note.velocity == 0 || note.velocity > 127 {
+                if note.pitch.is_some_and(|p| p > 127) || note.velocity == 0 || note.velocity > 127
+                {
                     return validation_error(
                         format!(
-                            "invalid MIDI note (pitch={}, velocity={}): pitch must be 0..=127 and velocity 1..=127",
+                            "invalid MIDI note (pitch={:?}, velocity={}): pitch must be 0..=127 and velocity 1..=127",
                             note.pitch, note.velocity
                         ),
+                        None,
+                    );
+                }
+                if note.pitch.is_none() && note.piece.is_none() {
+                    return validation_error(
+                        "each MIDI note must specify either 'pitch' or 'piece'",
                         None,
                     );
                 }
@@ -646,9 +707,183 @@ impl FspMcpServer {
             }
         }
 
+        if params.operation == MidiNotesOp::ExportMidi {
+            let Some(out_path) = params.output_path.as_deref() else {
+                return validation_error(
+                    "output_path is required for operation 'export_midi'",
+                    None,
+                );
+            };
+            let notes: Vec<fsp_dsp::types::MidiNoteSpec> = params
+                .notes
+                .unwrap_or_default()
+                .into_iter()
+                .map(|n| fsp_dsp::types::MidiNoteSpec {
+                    pitch: n.pitch,
+                    piece: n.piece,
+                    start_beat: n.start_beat,
+                    duration_beats: n.length_beats,
+                    velocity: n.velocity,
+                })
+                .collect();
+            let spec = fsp_dsp::types::MidiExportSpec {
+                track_name: Some(params.track),
+                ppqn: params.ppqn,
+                channel: params.channel,
+                tempo_map: params
+                    .tempo_map
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|t| fsp_dsp::types::MidiTempoEvent {
+                        beat: t.beat,
+                        bpm: t.bpm,
+                    })
+                    .collect(),
+                time_signatures: params
+                    .time_signatures
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|ts| fsp_dsp::types::MidiTimeSignatureEvent {
+                        beat: ts.beat,
+                        numerator: ts.numerator,
+                        denominator: ts.denominator,
+                    })
+                    .collect(),
+                notes,
+            };
+            return match fsp_dsp::smf::write_smf_file(std::path::Path::new(out_path), &spec) {
+                Ok(report) => {
+                    format_success(&self.state.ccr, &json!(report), params.response_format)
+                }
+                Err(err) => format_fsp_error(&err),
+            };
+        }
+
+        if params.operation == MidiNotesOp::ReplaceMidi {
+            let offset = params.offset_beats.unwrap_or_else(|| {
+                params
+                    .start_bar
+                    .map_or(0.0, |bar| f64::from(bar.saturating_sub(1)) * 4.0)
+            });
+            let mut resolved_notes = Vec::new();
+            if let Some(midi_path) = params.midi_path.as_deref() {
+                let parsed = match fsp_dsp::smf::read_smf_file(std::path::Path::new(midi_path)) {
+                    Ok(n) => n,
+                    Err(err) => return format_fsp_error(&err),
+                };
+                for n in parsed {
+                    if let Some(pitch) = n.pitch {
+                        resolved_notes.push(json!({
+                            "pitch": pitch,
+                            "velocity": n.velocity,
+                            "start_beat": n.start_beat + offset,
+                            "length_beats": n.duration_beats,
+                        }));
+                    }
+                }
+            } else if let Some(raw_notes) = params.notes {
+                for n in raw_notes {
+                    let pitch = match (n.pitch, n.piece.as_deref()) {
+                        (Some(p), _) => p,
+                        (None, Some(piece)) => {
+                            let Some(p) = fsp_dsp::smf::resolve_ezdrummer_piece(piece) else {
+                                return validation_error(
+                                    format!("unknown EZdrummer piece '{piece}'"),
+                                    None,
+                                );
+                            };
+                            p
+                        }
+                        (None, None) => {
+                            return validation_error(
+                                "each MIDI note must specify 'pitch' or 'piece'",
+                                None,
+                            );
+                        }
+                    };
+                    resolved_notes.push(json!({
+                        "pitch": pitch,
+                        "velocity": n.velocity,
+                        "start_beat": n.start_beat + offset,
+                        "length_beats": n.length_beats,
+                    }));
+                }
+            } else {
+                return validation_error(
+                    "either midi_path or notes is required for operation 'replace_midi'",
+                    None,
+                );
+            }
+
+            if let Some(song_path) = params.song_path.as_deref() {
+                let Some(out_song) = params.output_path.as_deref() else {
+                    return validation_error(
+                        "output_path is required when routing replace_midi to Plane 2 via song_path",
+                        None,
+                    );
+                };
+                // For Plane 2, keep notes relative to 0.0 inside .musicx and place the <MusicEvent> at `offset`.
+                let musicx_notes: Vec<fsp_song::midi_events::MusicxNote> = resolved_notes
+                    .iter()
+                    .filter_map(|n| {
+                        Some(fsp_song::midi_events::MusicxNote {
+                            pitch: n.get("pitch")?.as_u64()? as u8,
+                            velocity: n.get("velocity")?.as_u64()? as u8,
+                            start_beats: (n.get("start_beat")?.as_f64()? - offset).max(0.0),
+                            length_beats: n.get("length_beats")?.as_f64()?,
+                        })
+                    })
+                    .collect();
+                return match fsp_song::midi_events::edit_song_midi_notes(
+                    std::path::Path::new(song_path),
+                    std::path::Path::new(out_song),
+                    params.overwrite_with_backup.unwrap_or(false),
+                    params.musicx_entry.as_deref(),
+                    Some(params.track.as_str()),
+                    Some(offset),
+                    fsp_song::midi_events::MidiEventAction::ReplaceNotes,
+                    &musicx_notes,
+                    params.start_beat,
+                    params.end_beat,
+                    params.delta_beats,
+                ) {
+                    Ok(report) => {
+                        format_success(&self.state.ccr, &json!(report), params.response_format)
+                    }
+                    Err(err) => format_fsp_error(&err),
+                };
+            }
+
+            let start_b = params.start_beat.unwrap_or(0.0);
+            let end_b = params.end_beat.unwrap_or_else(|| {
+                params
+                    .end_bar
+                    .map_or(100_000.0, |bar| f64::from(bar.saturating_sub(1)) * 4.0)
+            });
+            let args = json!({
+                "track": params.track,
+                "startBeat": start_b,
+                "endBeat": end_b,
+                "notes": resolved_notes,
+            });
+            return self
+                .bridge_mutate(BridgeMutation {
+                    tool: "mutate_midi_notes",
+                    op: "replaceMidiNotes",
+                    args,
+                    destructive: false,
+                    confirm: None,
+                    request_state: None,
+                    timeout: SLOW_BRIDGE_TIMEOUT,
+                    format: params.response_format,
+                })
+                .await;
+        }
+
         let op = match params.operation {
             MidiNotesOp::Add => "addMidiNotes",
             MidiNotesOp::Edit => "editMidiNotes",
+            MidiNotesOp::ExportMidi | MidiNotesOp::ReplaceMidi => unreachable!("handled above"),
         };
         let args = json!({
             "track": params.track,

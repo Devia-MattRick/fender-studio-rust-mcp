@@ -4,6 +4,7 @@
 pub mod archive;
 pub mod chords;
 pub mod diff;
+pub mod midi_events;
 pub mod parser;
 pub mod presets;
 pub mod shapes;

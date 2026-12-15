@@ -343,6 +343,22 @@ fn handle_audio(action: AudioAction, format: OutputFormat) -> anyhow::Result<Exi
             let val = serde_json::to_value(&report)?;
             print_value(&val, format, Some("Audio Analysis"))?;
         }
+        AudioAction::Rhythm {
+            path,
+            min_bpm,
+            max_bpm,
+            sensitivity,
+        } => {
+            let opts = fsp_dsp::rhythm::RhythmOptions {
+                min_bpm,
+                max_bpm,
+                sensitivity,
+                ..fsp_dsp::rhythm::RhythmOptions::default()
+            };
+            let report = fsp_dsp::rhythm::analyze_rhythm_file(&path, opts)?;
+            let val = serde_json::to_value(&report)?;
+            print_value(&val, format, Some("Audio Rhythm Analysis"))?;
+        }
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -543,6 +559,21 @@ async fn handle_midi(
     format: OutputFormat,
     dry_run: bool,
 ) -> anyhow::Result<ExitCode> {
+    if let MidiAction::Export { spec, out } = action {
+        let raw = std::fs::read_to_string(&spec).map_err(|err| {
+            FspError::new(
+                fsp_core::error::ErrorKind::Io,
+                format!("failed to read MIDI spec '{}': {err}", spec.display()),
+            )
+        })?;
+        let parsed: fsp_dsp::types::MidiExportSpec = serde_json::from_str(&raw)
+            .map_err(|err| FspError::validation(format!("invalid MIDI export spec JSON: {err}")))?;
+        let report = fsp_dsp::smf::write_smf_file(&out, &parsed)?;
+        let val = serde_json::to_value(&report)?;
+        print_value(&val, format, Some("MIDI Export"))?;
+        return Ok(ExitCode::SUCCESS);
+    }
+
     let (op, args) = match action {
         MidiAction::Notes { track } => ("getMidiNotes", json!({ "track": track })),
         MidiAction::AddNote {
@@ -561,6 +592,7 @@ async fn handle_midi(
                 "lengthBeats": length_beats,
             }),
         ),
+        MidiAction::Export { .. } => unreachable!("handled above"),
     };
 
     let result = call_bridge_once(paths, op, args, dry_run).await?;
