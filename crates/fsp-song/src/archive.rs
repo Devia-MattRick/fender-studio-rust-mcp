@@ -180,6 +180,11 @@ impl SongArchive {
         }
     }
 
+    /// Inserts or replaces an entry using default Deflate compression.
+    pub fn upsert_deflated(&mut self, name: impl Into<String>, data: Vec<u8>) {
+        self.upsert_entry(name, data, CompressionMethod::Deflated);
+    }
+
     /// Serializes the archive back to ZIP bytes preserving exact entry order and compression methods.
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));

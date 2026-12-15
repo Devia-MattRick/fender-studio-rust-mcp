@@ -7,6 +7,7 @@ members = [
     "crates/fsp-dsp",
     "crates/fsp-mcp",
     "crates/fsp-cli",
+    "crates/fsp-probe-vst3",
 ]
 
 [workspace.package]

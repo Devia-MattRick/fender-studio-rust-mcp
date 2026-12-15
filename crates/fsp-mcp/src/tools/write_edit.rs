@@ -7,6 +7,7 @@ use fsp_song::presets::transplant_preset;
 use fsp_song::shapes::{
     CcPoint, ShapeKind, cc_to_normalized, generate_ramp, pitch_bend_semitones_to_normalized,
 };
+use fsp_song::ubjson::{UbValue, encode as encode_ubjson};
 use fsp_song::xml_splice::{
     add_send_to_audiomixer_xml, route_channel_in_audiomixer_xml, splice_tag_attribute,
 };
@@ -261,6 +262,10 @@ pub(crate) struct MutateMidiCcParams {
     pub step_beats: Option<f64>,
     /// Pitch bend range in semitones when converting `pitch_bend_semitones` (default `2.0`).
     pub bend_range: Option<f64>,
+    /// Optional `.song` source file path for Plane 2 offline Copy-on-Write UBJSON `.musicx` mutation.
+    pub song_path: Option<String>,
+    /// Destination `.song` file path when `song_path` is provided (Copy-on-Write, never overwrites source).
+    pub output_path: Option<String>,
     /// Response format (`concise`, `detailed`, or `toon`).
     pub response_format: Option<ResponseFormat>,
 }
@@ -761,31 +766,78 @@ impl FspMcpServer {
             MidiCcOp::Clear => None,
         };
 
-        let op = match params.operation {
-            MidiCcOp::WritePoints => "writeMidiCC",
-            MidiCcOp::ApplyShape => "applyMidiCCShape",
-            MidiCcOp::Clear => "clearMidiCC",
-        };
-        let args = json!({
+        let envelope_id = format!("Control/{}", params.controller);
+        let points_vec = generated_points.unwrap_or_default();
+
+        if let Some(src_path) = params.song_path.as_deref() {
+            let Some(out_path) = params.output_path.as_deref() else {
+                return validation_error(
+                    "output_path is required when song_path is provided for Copy-on-Write MIDI CC mutation",
+                    Some("pass a new destination .song path (source is never overwritten)"),
+                );
+            };
+            let mut archive = match SongArchive::open(Path::new(src_path)) {
+                Ok(a) => a,
+                Err(err) => return format_fsp_error(&err),
+            };
+            let ub_events: Vec<UbValue> = points_vec
+                .iter()
+                .map(|p| {
+                    UbValue::Object(vec![
+                        ("start".to_owned(), UbValue::Float(p.beat)),
+                        ("value".to_owned(), UbValue::Float(p.value)),
+                    ])
+                })
+                .collect();
+            let envelope = UbValue::Object(vec![
+                ("identity".to_owned(), UbValue::String(envelope_id.clone())),
+                ("events".to_owned(), UbValue::Array(ub_events)),
+            ]);
+            let musicx_doc = UbValue::Object(vec![
+                ("timeFormat".to_owned(), UbValue::Int(2)),
+                ("events".to_owned(), UbValue::Array(Vec::new())),
+                ("envelopes".to_owned(), UbValue::Array(vec![envelope])),
+            ]);
+            let encoded = encode_ubjson(&musicx_doc, &["start", "value"]);
+            let entry_name = format!("Performances/{}/Part 1.musicx", params.track);
+            archive.upsert_deflated(&entry_name, encoded);
+            let write_outcome = match archive.write_to(Path::new(out_path), WriteMode::CreateNew) {
+                Ok(w) => w,
+                Err(err) => return format_fsp_error(&err),
+            };
+            let canonical = serde_json::to_string(&json!({
+                "track": params.track,
+                "controller": params.controller,
+                "points": points_vec.len(),
+                "output_path": out_path,
+            }))
+            .unwrap_or_else(|_| "{}".to_owned());
+            record_audit(&self.state.audit, "mutate_midi_cc", &canonical, "ok");
+            let payload = json!({
+                "ok": true,
+                "plane": "offline_ubjson_cow",
+                "track": params.track,
+                "controller": params.controller,
+                "envelope_identity": envelope_id,
+                "entry": entry_name,
+                "points_written": points_vec.len(),
+                "output_path": write_outcome.path,
+            });
+            return format_success(&self.state.ccr, &payload, params.response_format);
+        }
+
+        // Preview mode (no song_path): return generated curve points and Plane 2 commit guidance.
+        let payload = json!({
+            "ok": true,
+            "plane": "curve_preview",
             "track": params.track,
             "controller": params.controller,
-            "shape": params.shape.map(|s| format!("{s:?}").to_lowercase()),
-            "points": generated_points,
-            "startBeat": params.start_beat,
-            "endBeat": params.end_beat,
+            "envelope_identity": envelope_id,
+            "points_count": points_vec.len(),
+            "points": points_vec,
+            "hint": "SpiderMonkey cannot write MIDI CC live; pass song_path + output_path to commit this UBJSON .musicx curve Copy-on-Write to a .song file.",
         });
-
-        self.bridge_mutate(BridgeMutation {
-            tool: "mutate_midi_cc",
-            op,
-            args,
-            destructive: false,
-            confirm: None,
-            request_state: None,
-            timeout: DEFAULT_BRIDGE_TIMEOUT,
-            format: params.response_format,
-        })
-        .await
+        format_success(&self.state.ccr, &payload, params.response_format)
     }
 
     /// Configure track automation mode or write live/offline automation envelopes.

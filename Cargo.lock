@@ -644,6 +644,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fsp-probe-vst3"
+version = "0.1.0"
+dependencies = [
+ "fsp-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "fsp-song"
 version = "0.1.0"
 dependencies = [
