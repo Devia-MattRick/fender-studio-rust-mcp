@@ -178,6 +178,13 @@ pub fn normalize_request(op: &str, args: &Value) -> (String, Value) {
         "addInstrumentTrack" => {
             let mut task = Map::new();
             task.insert("op".to_string(), json!("addInstrumentTrack"));
+            if let Some(name) = obj
+                .get("name")
+                .or_else(|| obj.get("track"))
+                .filter(|v| !v.is_null())
+            {
+                task.insert("name".to_string(), name.clone());
+            }
             if let Some(inst) = obj.get("instrument").filter(|v| !v.is_null()) {
                 task.insert("instrument".to_string(), inst.clone());
             }
@@ -205,8 +212,9 @@ pub fn normalize_request(op: &str, args: &Value) -> (String, Value) {
                 let linear = 10.0_f64.powf(db / 20.0).clamp(0.0, 3.1623);
                 ("volume", json!(linear))
             } else if let Some(pan) = obj.get("pan").and_then(Value::as_f64) {
+                // Studio Pro 8 kPan uses 1.0 = L100, 0.5 = Center, 0.0 = R100.
                 let norm = if (-1.0..=1.0).contains(&pan) {
-                    f64::midpoint(pan, 1.0)
+                    (1.0 - pan) * 0.5
                 } else {
                     pan.clamp(0.0, 1.0)
                 };
@@ -230,13 +238,23 @@ pub fn normalize_request(op: &str, args: &Value) -> (String, Value) {
         }
         "bypassInsert" => ("setInsertBypass".to_string(), Value::Object(obj)),
         "addInsert" | "addPlugin" => {
-            let mut out = obj;
-            if !out.contains_key("plugin")
-                && let Some(name) = out.remove("name")
-            {
-                out.insert("plugin".to_string(), name);
+            // Route through MCP Track Edit (`DeviceEditFunctions.insertDevice`) so insertion is undoable.
+            let mut task = Map::new();
+            task.insert("op".to_string(), json!("addPlugin"));
+            if let Some(ch) = obj.get("channel").filter(|v| !v.is_null()) {
+                task.insert("channel".to_string(), ch.clone());
             }
-            ("addPlugin".to_string(), Value::Object(out))
+            if let Some(plug) = obj
+                .get("plugin")
+                .or_else(|| obj.get("name"))
+                .filter(|v| !v.is_null())
+            {
+                task.insert("plugin".to_string(), plug.clone());
+            }
+            (
+                "trackTask".to_string(),
+                json!({ "ops": [Value::Object(task)] }),
+            )
         }
         "removeTrack" => (
             "command".to_string(),
@@ -288,5 +306,19 @@ mod tests {
         assert_eq!(op, "setChannel");
         assert_eq!(args["field"], json!("volume"));
         assert!((args["value"].as_f64().unwrap() - 0.50118).abs() < 0.002);
+
+        let (op, args) =
+            normalize_request("setChannel", &json!({ "channel": "Main", "pan": -0.5 }));
+        assert_eq!(op, "setChannel");
+        assert_eq!(args["field"], json!("pan"));
+        assert!((args["value"].as_f64().unwrap() - 0.75).abs() < 1e-6);
+
+        let (op, args) = normalize_request(
+            "addInsert",
+            &json!({ "channel": "Pista 1", "name": "Studio Verb" }),
+        );
+        assert_eq!(op, "trackTask");
+        assert_eq!(args["ops"][0]["op"], json!("addPlugin"));
+        assert_eq!(args["ops"][0]["plugin"], json!("Studio Verb"));
     }
 }
