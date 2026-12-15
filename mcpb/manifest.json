@@ -1,0 +1,27 @@
+{
+  "manifest_version": "0.3",
+  "name": "fender-studio-rust-mcp",
+  "display_name": "Fender Studio Pro 8 MCP (fsp-rs)",
+  "version": "0.1.0",
+  "description": "Unified native Rust MCP server (20 Grade-A tools) + CLI-Anything + REPL for Fender Studio Pro 8. Zero-driver Windows bridge (<Timer 200ms>), offline .song 2PC Copy-on-Write UBJSON/XML engine, and pure-Rust EBU R128/FFT DSP.",
+  "author": {
+    "name": "Devia-MattRick",
+    "url": "https://github.com/Devia-MattRick/fender-studio-rust-mcp"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Devia-MattRick/fender-studio-rust-mcp"
+  },
+  "license": "MIT",
+  "server": {
+    "type": "binary",
+    "entry_point": "bin/fsp.exe",
+    "mcp_config": {
+      "command": "${__dirname}/bin/fsp.exe",
+      "args": ["mcp", "serve"]
+    }
+  },
+  "compatibility": {
+    "platforms": ["win32", "darwin", "linux"]
+  }
+}

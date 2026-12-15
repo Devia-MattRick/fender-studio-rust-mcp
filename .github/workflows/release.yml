@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Verify Workspace (fmt, clippy, test)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy (deny warnings)
+        env:
+          CARGO_BUILD_WARNINGS: deny
+        run: cargo clippy --workspace --all-targets --all-features --keep-going
+      - name: Workspace tests
+        run: cargo test --workspace
+
+  build-artifacts:
+    name: Build ${{ matrix.target }}
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin_name: fsp.exe
+            archive_ext: zip
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin_name: fsp
+            archive_ext: tar.gz
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin_name: fsp
+            archive_ext: tar.gz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux ALSA headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - name: Build release binary
+        run: cargo build --profile dist --bin fsp --target ${{ matrix.target }}
+      - name: Package Windows ZIP + MCPB bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'v0.1.0' }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $bin = "target\${{ matrix.target }}\dist\fsp.exe"
+          Compress-Archive -Path $bin, README.md, LICENSE, skills\SKILL.md -DestinationPath "dist\fsp-${{ matrix.target }}.zip" -Force
+          Copy-Item scripts\fsp-installer.ps1 dist\fsp-installer.ps1 -Force
+          # Build .mcpb Desktop Extension bundle
+          New-Item -ItemType Directory -Force -Path dist\mcpb_stage\bin | Out-Null
+          Copy-Item mcpb\manifest.json dist\mcpb_stage\manifest.json -Force
+          Copy-Item $bin dist\mcpb_stage\bin\fsp.exe -Force
+          Compress-Archive -Path dist\mcpb_stage\* -DestinationPath "dist\fender-studio-rust-mcp-$tag.mcpb" -Force
+          Remove-Item -Recurse -Force dist\mcpb_stage
+      - name: Package Unix tarball
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p dist/stage
+          cp "target/${{ matrix.target }}/dist/fsp" dist/stage/fsp
+          cp README.md LICENSE skills/SKILL.md dist/stage/
+          tar -czf "dist/fsp-${{ matrix.target }}.tar.gz" -C dist/stage .
+          rm -rf dist/stage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-${{ matrix.target }}
+          path: dist/*
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-artifacts
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+      - name: Copy server.json and generate SHA256SUMS.txt
+        run: |
+          cp server.json release-artifacts/server.json
+          (cd release-artifacts && sha256sum * > SHA256SUMS.txt)
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-artifacts/*
+          generate_release_notes: true

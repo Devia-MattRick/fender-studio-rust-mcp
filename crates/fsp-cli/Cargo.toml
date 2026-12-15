@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Unified Rust MCP server (rmcp 3.14.0, 20 Grade-A tools) + CLI-Anything + REPL for Fender Studio Pro 8"
+repository = "https://github.com/Devia-MattRick/fender-studio-rust-mcp"
+
+[package.metadata.dist]
+dist = true
 
 [[bin]]
 name = "fsp"

@@ -66,10 +66,12 @@ flowchart TB
 
 ## Inicio Rápido (3 Pasos)
 
-### 1. Compilar el binario nativo
+### 1. Instalar `fsp.exe` (sin compilar ni instalar Rust)
+**Instalador Windows PowerShell (1 línea):**
 ```powershell
-cargo build --release --bin fsp
+irm https://github.com/Devia-MattRick/fender-studio-rust-mcp/releases/latest/download/fsp-installer.ps1 | iex
 ```
+*(También disponible como paquete de escritorio **`.mcpb`** en [GitHub Releases](https://github.com/Devia-MattRick/fender-studio-rust-mcp/releases), manifiesto oficial [`server.json`](server.json) para el MCP Registry, o compilación local con `cargo build --release --bin fsp`).*
 
 ### 2. Instalar el puente en Fender Studio Pro 8 y registrar en tu cliente MCP
 Con **Fender Studio Pro 8 cerrado**:
