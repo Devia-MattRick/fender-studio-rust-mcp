@@ -1,0 +1,43 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="Fender Studio Pro 8 MCP + CLI (fsp)"
+    Manufacturer="Devia-MattRick"
+    Version="0.1.0.0"
+    UpgradeCode="8E3B9A14-4C2D-4A77-9B61-7D5E2F10A8C3"
+    Scope="perUser">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="fsp">
+          <Directory Id="BINDIR" Name="bin" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="ProductComponents" Directory="BINDIR">
+      <Component Id="FspExecutable" Guid="B71A3E20-9C4F-4E12-8D5A-3F6C9E8A1B04">
+        <File Id="FspExe" Source="target\release\fsp.exe" KeyPath="yes" />
+        <Environment
+          Id="PATH"
+          Name="PATH"
+          Value="[BINDIR]"
+          Permanent="no"
+          Part="last"
+          Action="set"
+          System="no" />
+      </Component>
+      <Component Id="FspDocs" Directory="INSTALLFOLDER" Guid="D42F8C11-7A6B-4B9E-A1C2-5E9D3B7F4A18">
+        <File Id="ReadmeMd" Source="README.md" KeyPath="yes" />
+        <File Id="LicenseTxt" Source="LICENSE" />
+        <File Id="SkillMd" Source="skills\SKILL.md" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="fsp (Fender Studio Pro 8 MCP + CLI)" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+    </Feature>
+  </Package>
+</Wix>

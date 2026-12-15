@@ -71,7 +71,7 @@ flowchart TB
 ```powershell
 irm https://github.com/Devia-MattRick/fender-studio-rust-mcp/releases/latest/download/fsp-installer.ps1 | iex
 ```
-*(También disponible como paquete de escritorio **`.mcpb`** en [GitHub Releases](https://github.com/Devia-MattRick/fender-studio-rust-mcp/releases), manifiesto oficial [`server.json`](server.json) para el MCP Registry, o compilación local con `cargo build --release --bin fsp`).*
+*(También disponible como instalador nativo Windows **[`.msi`](https://github.com/Devia-MattRick/fender-studio-rust-mcp/releases/latest/download/fsp-0.1.0-x86_64.msi)**, paquete de escritorio **`.mcpb`** en [GitHub Releases](https://github.com/Devia-MattRick/fender-studio-rust-mcp/releases), manifiesto oficial [`server.json`](server.json) para el MCP Registry, o compilación local con `cargo build --release --bin fsp`).*
 
 ### 2. Instalar el puente en Fender Studio Pro 8 y registrar en tu cliente MCP
 Con **Fender Studio Pro 8 cerrado**:
