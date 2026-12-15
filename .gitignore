@@ -1,0 +1,13 @@
+/target/
+/archive/
+**/*.rs.bk
+*.song.bak
+*.song.bak.*
+.staging_*/
+.env
+.env.*
+*.log
+*.wav
+*.png
+.DS_Store
+Thumbs.db

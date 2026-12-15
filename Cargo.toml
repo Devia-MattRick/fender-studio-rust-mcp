@@ -1,0 +1,125 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/fsp-core",
+    "crates/fsp-bridge",
+    "crates/fsp-song",
+    "crates/fsp-dsp",
+    "crates/fsp-mcp",
+    "crates/fsp-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+ambiguous_negative_literals = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+unused_lifetimes = "warn"
+unexpected_cfgs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+allow_attributes_without_reason = "deny"
+map_err_ignore = "deny"
+mod_module_files = "warn"
+panic_in_result_fn = "warn"
+large_futures = "warn"
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+dbg_macro = "warn"
+todo = "warn"
+wildcard_imports = "warn"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+doc_markdown = "allow"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+
+[workspace.lints.cargo]
+unused_dependencies = "warn"
+
+[workspace.dependencies]
+# Internal workspace crates
+fsp-core = { version = "0.1.0", path = "crates/fsp-core" }
+fsp-bridge = { version = "0.1.0", path = "crates/fsp-bridge" }
+fsp-song = { version = "0.1.0", path = "crates/fsp-song" }
+fsp-dsp = { version = "0.1.0", path = "crates/fsp-dsp" }
+fsp-mcp = { version = "0.1.0", path = "crates/fsp-mcp" }
+
+# Async & Web
+tokio = { version = "1.54", default-features = false }
+tokio-util = { version = "0.7", default-features = false }
+axum = { version = "0.8", default-features = false }
+
+# MCP & Schema
+rmcp = { version = "3.14.0", default-features = false }
+schemars = { version = "1.2", default-features = false }
+
+# Serialization & Formats
+serde = { version = "1.0", default-features = false }
+serde_json = { version = "1.0", default-features = false }
+quick-xml = { version = "0.42", default-features = false }
+zip = { version = "9.9", default-features = false }
+
+# Errors & Logging
+thiserror = { version = "2.0", default-features = false }
+anyhow = { version = "1.0", default-features = false }
+tracing = { version = "0.1", default-features = false }
+tracing-subscriber = { version = "0.3", default-features = false }
+
+# Security, FS, Crypto & DB
+cap-std = { version = "4.0", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+hmac = { version = "0.13", default-features = false }
+uuid = { version = "1.29", default-features = false }
+rusqlite = { version = "0.44", default-features = false }
+
+# Audio, MIDI & DSP
+midir = { version = "0.11", default-features = false }
+hound = { version = "3.5", default-features = false }
+ebur128 = { version = "0.1", default-features = false }
+rustfft = { version = "6.4", default-features = false }
+wasapi = { version = "0.28", default-features = false }
+
+# CLI & Allocator
+clap = { version = "4.6", default-features = false }
+rustyline = { version = "19.0", default-features = false }
+mimalloc = { version = "0.1", default-features = false }
+
+# Testing
+proptest = { version = "1.12", default-features = false }
+insta = { version = "1.49", default-features = false }
+tempfile = { version = "3.15", default-features = false }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.min-size]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

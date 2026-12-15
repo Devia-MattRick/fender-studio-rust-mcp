@@ -1,0 +1,21 @@
+[package]
+name = "fsp-song"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fsp-core = { workspace = true }
+quick-xml = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+tracing = { workspace = true, features = ["std"] }
+zip = { workspace = true, features = ["deflate"] }
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
+tempfile = { workspace = true }

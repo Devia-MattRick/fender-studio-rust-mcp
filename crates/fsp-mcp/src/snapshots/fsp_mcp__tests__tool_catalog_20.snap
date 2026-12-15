@@ -1,0 +1,506 @@
+---
+source: crates/fsp-mcp/src/tests.rs
+expression: summary
+---
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "name": "analyze_audio",
+    "properties": [
+      "duration_seconds",
+      "operation",
+      "output_path",
+      "reference_path",
+      "response_format",
+      "track",
+      "wav_path"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Analyze Audio DSP"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "control_recording",
+    "properties": [
+      "auto_punch",
+      "bounce_mode",
+      "confirm",
+      "duration_seconds",
+      "input_port",
+      "operation",
+      "precount_bars",
+      "request_state",
+      "response_format",
+      "track"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Control Recording and Bounce"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "control_show_page",
+    "properties": [
+      "enabled",
+      "index",
+      "mode",
+      "name",
+      "operation",
+      "response_format"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Control Show Page"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "control_transport",
+    "properties": [
+      "bar",
+      "beat",
+      "bpm",
+      "denominator",
+      "enabled",
+      "loop_end",
+      "loop_start",
+      "numerator",
+      "operation",
+      "response_format",
+      "seconds"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Control Studio Pro Transport"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "edit_song_file",
+    "properties": [
+      "channel",
+      "confirm",
+      "destination_preset",
+      "operation",
+      "output_path",
+      "prefader",
+      "request_state",
+      "response_format",
+      "send_level_db",
+      "song_path",
+      "source_preset",
+      "source_song_path",
+      "target_bus",
+      "volume_db",
+      "xml_attr",
+      "xml_tag",
+      "xml_value"
+    ],
+    "required": [
+      "operation",
+      "song_path",
+      "output_path"
+    ],
+    "title": "Edit Offline Song File"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "name": "inspect_midi_arrangement",
+    "properties": [
+      "controller",
+      "end_beat",
+      "operation",
+      "response_format",
+      "song_path",
+      "start_beat",
+      "track"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Inspect MIDI and Arrangement"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "name": "inspect_mixer",
+    "properties": [
+      "channel",
+      "include_hardware",
+      "operation",
+      "query",
+      "response_format",
+      "slot"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Inspect Studio Pro Mixer"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "name": "inspect_session",
+    "properties": [
+      "category",
+      "handle",
+      "limit",
+      "operation",
+      "query",
+      "response_format"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Inspect Studio Pro Session"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "name": "inspect_song_file",
+    "properties": [
+      "compare_path",
+      "detailed",
+      "limit",
+      "operation",
+      "query",
+      "response_format",
+      "search_dir",
+      "song_path"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Inspect Offline Song File"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "manage_session",
+    "properties": [
+      "category",
+      "confirm",
+      "name",
+      "operation",
+      "request_state",
+      "response_format",
+      "song_path"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Manage Studio Pro Session"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "mutate_arrangement",
+    "properties": [
+      "beat",
+      "confirm",
+      "length_beats",
+      "name",
+      "new_name",
+      "operation",
+      "request_state",
+      "response_format",
+      "section_action",
+      "target_beat"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Mutate Song Arrangement"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "mutate_automation",
+    "properties": [
+      "channel",
+      "confirm",
+      "mode",
+      "operation",
+      "parameter",
+      "points",
+      "request_state",
+      "response_format"
+    ],
+    "required": [
+      "operation",
+      "channel"
+    ],
+    "title": "Mutate Track Automation"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "mutate_events",
+    "properties": [
+      "action",
+      "confirm",
+      "end_beat",
+      "gain_db",
+      "muted",
+      "operation",
+      "request_state",
+      "response_format",
+      "start_beat",
+      "target_beat",
+      "track"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Mutate Timeline Events"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "mutate_midi_cc",
+    "properties": [
+      "bend_range",
+      "controller",
+      "end_beat",
+      "from_value",
+      "operation",
+      "points",
+      "response_format",
+      "shape",
+      "start_beat",
+      "step_beats",
+      "to_value",
+      "track"
+    ],
+    "required": [
+      "operation",
+      "track",
+      "controller"
+    ],
+    "title": "Mutate MIDI CC and Pitch Bend"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "mutate_midi_notes",
+    "properties": [
+      "action",
+      "amount",
+      "delta_beats",
+      "end_beat",
+      "grid_beats",
+      "notes",
+      "operation",
+      "response_format",
+      "semitones",
+      "start_beat",
+      "track",
+      "velocity"
+    ],
+    "required": [
+      "operation",
+      "track"
+    ],
+    "title": "Mutate MIDI Notes"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "mutate_mixer",
+    "properties": [
+      "bypass",
+      "channel",
+      "io_port",
+      "level_db",
+      "mute",
+      "operation",
+      "pan",
+      "panner_mode",
+      "prefader",
+      "response_format",
+      "send_slot",
+      "snapshot_name",
+      "solo",
+      "target_bus",
+      "width"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Mutate Studio Pro Mixer"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "mutate_plugins",
+    "properties": [
+      "bypass",
+      "channel",
+      "operation",
+      "param_name",
+      "plugin",
+      "preset_name",
+      "response_format",
+      "slot",
+      "snapshot_name",
+      "value"
+    ],
+    "required": [
+      "operation",
+      "channel"
+    ],
+    "title": "Mutate Studio Pro Plugins"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "mutate_tracks",
+    "properties": [
+      "action",
+      "color",
+      "confirm",
+      "count",
+      "delay_ms",
+      "destination",
+      "instrument",
+      "kind",
+      "new_name",
+      "operation",
+      "request_state",
+      "response_format",
+      "target_index",
+      "track",
+      "value"
+    ],
+    "required": [
+      "operation"
+    ],
+    "title": "Mutate Studio Pro Tracks"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "workflow_mix_assistant",
+    "properties": [
+      "reference_path",
+      "response_format",
+      "snapshot_name",
+      "target_lufs",
+      "target_profile",
+      "track",
+      "wav_path"
+    ],
+    "required": null,
+    "title": "Composed Mix Assistant Workflow"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "workflow_track_setup",
+    "properties": [
+      "color",
+      "initial_volume_db",
+      "inserts",
+      "instrument",
+      "kind",
+      "name",
+      "preset_name",
+      "response_format",
+      "route_to_bus"
+    ],
+    "required": [
+      "name",
+      "kind"
+    ],
+    "title": "Composed Track Setup Workflow"
+  }
+]

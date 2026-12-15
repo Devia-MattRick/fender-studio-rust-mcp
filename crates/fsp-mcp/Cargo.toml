@@ -1,0 +1,30 @@
+[package]
+name = "fsp-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = { workspace = true, features = ["http1", "tokio"] }
+fsp-bridge = { workspace = true }
+fsp-core = { workspace = true }
+fsp-dsp = { workspace = true }
+fsp-song = { workspace = true }
+rmcp = { workspace = true, features = ["server", "macros", "transport-io", "transport-streamable-http-server"] }
+schemars = { workspace = true, features = ["derive"] }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["rt", "sync", "time", "net", "signal", "macros"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true, features = ["std"] }
+uuid = { workspace = true, features = ["std", "v4"] }
+
+[dev-dependencies]
+insta = { workspace = true, features = ["json"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util"] }
+zip = { workspace = true }

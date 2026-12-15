@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bridgeTick is the bridge's doorbell: after writing request.json the client
+     presses note 119 on the device's input port (e.g. the IAC bus). Same shape
+     as the CC121's lock button: a trigger control toggling a component param, so
+     every press lands in the component's paramChanged. <Value> would be the
+     wrong element here: it maps param -> control (LEDs), not control -> param.
+     The mixer mapping gives the script every console channel,
+     with its insert slots and sends. -->
+<ControlSurface>
+	<Controls>
+		<Control name="bridgeTick" type="trigger" options="receive">
+			<MidiMessage status="#90" address="#77"/>
+		</Control>
+	</Controls>
+	<Mappings>
+		<!-- Component-param mappings only take effect inside <Global> (cf. CC121). -->
+		<Global>
+			<Toggle control="bridgeTick" param="bridgeTick"/>
+			<!-- Studio Pro 8 supports a surface <Timer>: poll the mailbox from it so
+			     the bridge needs no MIDI loopback on Windows; the MIDI doorbell above
+			     stays as a fallback where no timer is available. Idle ticks are cheap
+			     (one request.json read; heartbeat every 2 s). -->
+			<Timer interval="200" onTick="onTick_bridgePoll"/>
+		</Global>
+		<DeviceMapping device="MixerConsole" name="mixer">
+			<ScrollBank target="AllBank" pagesize="256" name="channels">
+				<foreach variable="$ch" count="256">
+					<Strip>
+						<!-- Per channel: plug-in slots (names via @owner/deviceName) and sends. -->
+						<Bank target="Inserts" name="inserts">
+							<foreach variable="$i" count="16"><Strip/></foreach>
+						</Bank>
+						<Bank target="Sends" name="sends">
+							<foreach variable="$s" count="8"><Strip/></foreach>
+						</Bank>
+					</Strip>
+				</foreach>
+			</ScrollBank>
+		</DeviceMapping>
+	</Mappings>
+</ControlSurface>

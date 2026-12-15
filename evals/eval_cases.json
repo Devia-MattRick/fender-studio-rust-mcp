@@ -1,0 +1,232 @@
+{
+  "schema_version": "1.0",
+  "suite": "fsp-mcp-20-tools",
+  "target": "Fender Studio Pro 8.2.2",
+  "cases": [
+    {
+      "id": "eval-01-inspect-session-status",
+      "tool": "inspect_session",
+      "kind": "happy_path",
+      "arguments": { "operation": "status", "response_format": "concise" },
+      "expected": { "is_error": false, "has_structured_content": true, "fields": ["loaded"] }
+    },
+    {
+      "id": "eval-01b-inspect-session-ccr-invalid",
+      "tool": "inspect_session",
+      "kind": "edge_case",
+      "arguments": { "operation": "ccr_retrieve", "handle": "ccr://../etc/passwd" },
+      "expected": { "is_error": true, "error_kind": "validation" }
+    },
+    {
+      "id": "eval-02-inspect-mixer-channels",
+      "tool": "inspect_mixer",
+      "kind": "happy_path",
+      "arguments": { "operation": "channels", "response_format": "concise" },
+      "expected": { "is_error": false, "toon_preferred": true }
+    },
+    {
+      "id": "eval-03-inspect-midi-arrangement-chords",
+      "tool": "inspect_midi_arrangement",
+      "kind": "happy_path",
+      "arguments": { "operation": "chords", "response_format": "concise" },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-04-inspect-song-file-list",
+      "tool": "inspect_song_file",
+      "kind": "happy_path",
+      "arguments": { "operation": "list_songs", "limit": 10, "response_format": "concise" },
+      "expected": { "is_error": false, "has_structured_content": true }
+    },
+    {
+      "id": "eval-04b-inspect-song-file-missing",
+      "tool": "inspect_song_file",
+      "kind": "edge_case",
+      "arguments": { "operation": "read_song", "path": "nonexistent_session_999.song" },
+      "expected": { "is_error": true, "remediation_hint": true }
+    },
+    {
+      "id": "eval-05-analyze-audio-capabilities",
+      "tool": "analyze_audio",
+      "kind": "happy_path",
+      "arguments": { "operation": "capabilities" },
+      "expected": { "is_error": false, "fields": ["backend", "recommended_mode"] }
+    },
+    {
+      "id": "eval-05b-analyze-audio-capture-invalid-duration",
+      "tool": "analyze_audio",
+      "kind": "edge_case",
+      "arguments": { "operation": "capture_live", "seconds": 999.0 },
+      "expected": { "is_error": true, "error_kind": "validation" }
+    },
+    {
+      "id": "eval-06-control-transport-tempo",
+      "tool": "control_transport",
+      "kind": "happy_path",
+      "arguments": { "operation": "set_tempo", "bpm": 124.0 },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-07-manage-session-save",
+      "tool": "manage_session",
+      "kind": "happy_path",
+      "arguments": { "operation": "save" },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-07b-manage-session-destructive-mrtr",
+      "tool": "manage_session",
+      "kind": "edge_case",
+      "arguments": { "operation": "reload_song" },
+      "expected": { "mrtr_required": true }
+    },
+    {
+      "id": "eval-08-mutate-tracks-add",
+      "tool": "mutate_tracks",
+      "kind": "happy_path",
+      "arguments": { "operation": "add", "name": "Eval Synth", "kind": "audio" },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-08b-mutate-tracks-remove-mrtr",
+      "tool": "mutate_tracks",
+      "kind": "edge_case",
+      "arguments": { "operation": "edit", "action": "remove", "name": "Eval Synth" },
+      "expected": { "mrtr_required": true }
+    },
+    {
+      "id": "eval-09-mutate-mixer-set-channel",
+      "tool": "mutate_mixer",
+      "kind": "happy_path",
+      "arguments": { "operation": "set_channel", "channel": "Lead Vox", "volume_db": -6.0, "pan": 0.0 },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-10-mutate-plugins-add-insert",
+      "tool": "mutate_plugins",
+      "kind": "happy_path",
+      "arguments": { "operation": "add_insert", "channel": "Lead Vox", "name": "Pro EQ3" },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-11-mutate-events-create-part",
+      "tool": "mutate_events",
+      "kind": "happy_path",
+      "arguments": { "operation": "create_part", "track": "Eval Synth", "start_bar": 1, "length_bars": 4 },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-11b-mutate-events-delete-mrtr",
+      "tool": "mutate_events",
+      "kind": "edge_case",
+      "arguments": { "operation": "edit", "action": "delete", "track": "Eval Synth" },
+      "expected": { "mrtr_required": true }
+    },
+    {
+      "id": "eval-12-mutate-midi-notes-add",
+      "tool": "mutate_midi_notes",
+      "kind": "happy_path",
+      "arguments": {
+        "operation": "add",
+        "track": "Eval Synth",
+        "notes": [{ "pitch": 60, "velocity": 100, "start_beats": 0.0, "length_beats": 1.0 }]
+      },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-13-mutate-midi-cc-shape",
+      "tool": "mutate_midi_cc",
+      "kind": "happy_path",
+      "arguments": {
+        "operation": "apply_shape",
+        "shape": "vibrato",
+        "controller": "Control/1",
+        "rate_hz": 5.5,
+        "depth": 0.25
+      },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-14-mutate-automation-mode",
+      "tool": "mutate_automation",
+      "kind": "happy_path",
+      "arguments": { "operation": "set_mode", "track": "Lead Vox", "mode": "read" },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-14b-mutate-automation-live-mrtr",
+      "tool": "mutate_automation",
+      "kind": "edge_case",
+      "arguments": { "operation": "write_live", "track": "Lead Vox", "parameter": "volume" },
+      "expected": { "mrtr_required": true }
+    },
+    {
+      "id": "eval-15-mutate-arrangement-add-marker",
+      "tool": "mutate_arrangement",
+      "kind": "happy_path",
+      "arguments": { "operation": "add_marker", "name": "Chorus 1", "bar": 17 },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-16-control-recording-setup",
+      "tool": "control_recording",
+      "kind": "happy_path",
+      "arguments": { "operation": "setup", "auto_punch": true },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-16b-control-recording-record-mrtr",
+      "tool": "control_recording",
+      "kind": "edge_case",
+      "arguments": { "operation": "record", "bars": 4 },
+      "expected": { "mrtr_required": true }
+    },
+    {
+      "id": "eval-17-control-show-page-next",
+      "tool": "control_show_page",
+      "kind": "happy_path",
+      "arguments": { "operation": "next" },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-18-edit-song-file-transplant-mrtr",
+      "tool": "edit_song_file",
+      "kind": "edge_case",
+      "arguments": {
+        "operation": "transplant_preset",
+        "src_song": "donor.song",
+        "dst_song": "target.song",
+        "output_song": "target_out.song",
+        "src_preset": "Presets/Inserts/01.fxpreset",
+        "dst_preset": "Presets/Inserts/01.fxpreset"
+      },
+      "expected": { "mrtr_required": true }
+    },
+    {
+      "id": "eval-19-workflow-mix-assistant",
+      "tool": "workflow_mix_assistant",
+      "kind": "happy_path",
+      "arguments": { "track": "Master", "target_lufs": -14.0, "response_format": "concise" },
+      "expected": { "is_error": false, "has_structured_content": true }
+    },
+    {
+      "id": "eval-20-workflow-track-setup",
+      "tool": "workflow_track_setup",
+      "kind": "happy_path",
+      "arguments": {
+        "track_name": "Lead Vox",
+        "track_kind": "audio",
+        "inserts": ["Pro EQ3", "Compressor"],
+        "response_format": "concise"
+      },
+      "expected": { "is_error": false }
+    },
+    {
+      "id": "eval-21-unknown-field-rejected",
+      "tool": "inspect_session",
+      "kind": "edge_case",
+      "arguments": { "operation": "status", "unexpected_extra_param": 123 },
+      "expected": { "is_error": true, "error_kind": "validation" }
+    }
+  ]
+}

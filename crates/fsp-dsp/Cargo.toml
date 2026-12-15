@@ -1,0 +1,23 @@
+[package]
+name = "fsp-dsp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ebur128 = { workspace = true }
+fsp-core = { workspace = true }
+hound = { workspace = true }
+rustfft = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+tracing = { workspace = true, features = ["std"] }
+
+[target.'cfg(windows)'.dependencies]
+wasapi = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
